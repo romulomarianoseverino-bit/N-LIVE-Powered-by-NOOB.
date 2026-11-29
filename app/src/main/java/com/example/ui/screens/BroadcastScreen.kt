@@ -1,0 +1,513 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.StayCurrentLandscape
+import androidx.compose.material.icons.filled.StayCurrentPortrait
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.domain.model.StreamFormat
+import com.example.domain.model.StreamLifecycleState
+import com.example.ui.components.LiveCameraPreviewBox
+import com.example.ui.components.StudioBannerHeader
+import com.example.ui.components.TelemetryStripCard
+import com.example.ui.components.VuMeterBar
+import com.example.ui.theme.BroadcastCrimson
+import com.example.ui.theme.SignalEmerald
+import com.example.ui.theme.TelemetryCyan
+import com.example.ui.viewmodel.StudioViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BroadcastScreen(
+    viewModel: StudioViewModel,
+    hasCameraMicPermissions: Boolean,
+    onRequestPermissions: () -> Unit,
+    isLive: Boolean,
+    selectedFormat: StreamFormat,
+    telemetry: com.example.domain.model.HardwareTelemetry,
+    quota: com.example.domain.model.QuotaUsageState,
+    accountState: com.example.domain.model.YouTubeAccountState,
+    audioState: com.example.engine.AudioEngineState,
+    transportState: com.example.media.LiveStreamTransportState,
+    liveViewersCount: Int?,
+    modifier: Modifier = Modifier
+) {
+    var title by rememberSaveable { mutableStateOf("Live Interativa com Chat") }
+    var description by rememberSaveable { mutableStateOf("Transmissão ao vivo gerenciada diretamente no celular pelo LivePulse Studio.") }
+    var selectedCategory by rememberSaveable { mutableStateOf("20" to "Jogos") }
+    var selectedPrivacy by rememberSaveable { mutableStateOf("unlisted" to "Não listado") }
+    var thumbnailUri by rememberSaveable { mutableStateOf<String?>(null) }
+
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var privacyExpanded by remember { mutableStateOf(false) }
+
+    val categories = listOf(
+        "20" to "Jogos",
+        "24" to "Entretenimento",
+        "22" to "Pessoas e Blogs",
+        "28" to "Ciência e Tecnologia",
+        "10" to "Música",
+        "27" to "Educação"
+    )
+    val privacies = listOf(
+        "public" to "Público",
+        "unlisted" to "Não listado",
+        "private" to "Privado"
+    )
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) thumbnailUri = uri.toString()
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        StudioBannerHeader(
+            title = "Central de Transmissão",
+            subtitle = if (accountState.isConnected) {
+                "Canal: ${accountState.channelTitle}"
+            } else {
+                "Modo estúdio local ativo • Conecte OAuth nas Configurações para transmitir no YouTube"
+            },
+            badgeText = if (isLive) StreamLifecycleState.LIVE.label else selectedFormat.shortLabel,
+            badgeColor = if (isLive) BroadcastCrimson else TelemetryCyan
+        )
+
+        TelemetryStripCard(telemetry = telemetry, quota = quota)
+
+        // Format Selection (1. Live Horizontal 16:9 | 2. Live Vertical 9:16 Shorts)
+        Text(
+            text = "1. Escolha o Formato da Transmissão",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            FormatOptionCard(
+                format = StreamFormat.HORIZONTAL_16_9,
+                selected = selectedFormat == StreamFormat.HORIZONTAL_16_9,
+                enabled = !isLive,
+                onClick = { viewModel.selectFormat(StreamFormat.HORIZONTAL_16_9) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("format_horizontal_card")
+            )
+            FormatOptionCard(
+                format = StreamFormat.VERTICAL_9_16,
+                selected = selectedFormat == StreamFormat.VERTICAL_9_16,
+                enabled = !isLive,
+                onClick = { viewModel.selectFormat(StreamFormat.VERTICAL_9_16) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("format_vertical_card")
+            )
+        }
+
+        // Camera Preview + Transport Telemetry
+        LiveCameraPreviewBox(
+            hasPermissions = hasCameraMicPermissions,
+            format = selectedFormat,
+            isLive = isLive,
+            onRequestPermissions = onRequestPermissions,
+            onAttachOpenGlView = { view ->
+                viewModel.liveStreamEngine.attachPreview(view, selectedFormat)
+            },
+            onSwitchCamera = { viewModel.liveStreamEngine.switchCamera() }
+        )
+
+        // Live Transport & Audio Quick Status
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = transportState.connectionMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (liveViewersCount != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Visibility,
+                                contentDescription = "Espectadores simultâneos",
+                                tint = SignalEmerald,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "$liveViewersCount",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SignalEmerald
+                            )
+                        }
+                    } else if (transportState.currentBitrateBps > 0L) {
+                        Text(
+                            text = "${transportState.currentBitrateBps / 1000} kbps",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TelemetryCyan
+                        )
+                    }
+                }
+
+                VuMeterBar(
+                    label = "Microfone",
+                    level = audioState.micLevelNormalized,
+                    gainPercent = (audioState.micGain * 100).toInt(),
+                    activeBadge = if (audioState.isSpeechDetected) "FALA DETECTADA" else null
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (!isLive) {
+                        Button(
+                            onClick = {
+                                viewModel.startOrPrepareBroadcast(
+                                    title = title,
+                                    description = description,
+                                    categoryId = selectedCategory.first,
+                                    privacyStatus = selectedPrivacy.first,
+                                    thumbnailUri = thumbnailUri
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = BroadcastCrimson),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("start_live_button")
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Iniciar Live ${selectedFormat.shortLabel}")
+                        }
+                    } else {
+                        Button(
+                            onClick = { viewModel.endActiveBroadcast() },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("stop_live_button")
+                        ) {
+                            Icon(Icons.Default.Stop, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Encerrar Live")
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.markCurrentMoment("Momento ao vivo (${selectedFormat.shortLabel})") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("mark_moment_button")
+                        ) {
+                            Icon(Icons.Default.BookmarkAdd, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Marcar Momento")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Metadata Configuration + AI Suggestion + Cover Photo Picker
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "2. Configurar Transmissão",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val suggestion = viewModel.generateBroadcastSuggestion(title, selectedCategory.second)
+                            title = suggestion.title
+                            description = "${suggestion.description}\n\n${suggestion.hashtags}"
+                        },
+                        modifier = Modifier.testTag("ai_suggest_broadcast_button")
+                    ) {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = TelemetryCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Sugerir com IA")
+                    }
+                }
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Título da Transmissão") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("broadcast_title_input")
+                )
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Descrição e Tags") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ExposedDropdownMenuBox(
+                        expanded = categoryExpanded,
+                        onExpandedChange = { categoryExpanded = !categoryExpanded },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = selectedCategory.second,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Categoria") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = categoryExpanded,
+                            onDismissRequest = { categoryExpanded = false }
+                        ) {
+                            categories.forEach { item ->
+                                DropdownMenuItem(
+                                    text = { Text(item.second) },
+                                    onClick = {
+                                        selectedCategory = item
+                                        categoryExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    ExposedDropdownMenuBox(
+                        expanded = privacyExpanded,
+                        onExpandedChange = { privacyExpanded = !privacyExpanded },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = selectedPrivacy.second,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Privacidade") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = privacyExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = privacyExpanded,
+                            onDismissRequest = { privacyExpanded = false }
+                        ) {
+                            privacies.forEach { item ->
+                                DropdownMenuItem(
+                                    text = { Text(item.second) },
+                                    onClick = {
+                                        selectedPrivacy = item
+                                        privacyExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Cover / Thumbnail Picker via Zero-Permission Photo Picker
+                if (selectedFormat == StreamFormat.HORIZONTAL_16_9) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            modifier = Modifier.testTag("pick_thumbnail_button")
+                        ) {
+                            Icon(Icons.Default.Image, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (thumbnailUri == null) "Selecionar Capa (Photo Picker)" else "Trocar Capa")
+                        }
+                        if (thumbnailUri != null) {
+                            AsyncImage(
+                                model = thumbnailUri,
+                                contentDescription = "Capa selecionada",
+                                modifier = Modifier
+                                    .size(width = 80.dp, height = 45.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Nota Shorts (9:16): Lives verticais entram no feed Shorts do YouTube usando o quadro inicial da transmissão conforme regras da plataforma.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TelemetryCyan
+                    )
+                }
+
+                if (transportState.isRecordingLocal && transportState.localRecordingPath != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.FiberManualRecord,
+                            contentDescription = null,
+                            tint = BroadcastCrimson,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Gravação local ativa para o Estúdio de Cortes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SignalEmerald
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun FormatOptionCard(
+    format: StreamFormat,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (format == StreamFormat.HORIZONTAL_16_9) BroadcastCrimson else TelemetryCyan
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.minimumInteractiveComponentSize(),
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) accent else MaterialTheme.colorScheme.outline
+        )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (format == StreamFormat.HORIZONTAL_16_9) {
+                        Icons.Default.StayCurrentLandscape
+                    } else {
+                        Icons.Default.StayCurrentPortrait
+                    },
+                    contentDescription = format.label,
+                    tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = format.label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = format.aspectRatioText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "LivePulse Studio",
+  "description": "Central inteligente e gratuita de transmissões ao vivo no YouTube com lives 16:9 e 9:16, chat com IA local e leitura por voz, estúdio de áudio com ducking automático, editor de cortes Media3 e agendador de publicações.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

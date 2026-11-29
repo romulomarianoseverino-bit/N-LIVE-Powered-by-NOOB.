@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">LivePulse Studio</string>
+
+    <!-- Navigation -->
+    <string name="nav_broadcast">Ao Vivo</string>
+    <string name="nav_chat">Chat &amp; IA</string>
+    <string name="nav_audio">Áudio</string>
+    <string name="nav_clips">Cortes</string>
+    <string name="nav_hub">Central</string>
+
+    <!-- Notification Channels -->
+    <string name="channel_live_service_name">Transmissão Ativa</string>
+    <string name="channel_live_service_desc">Mantém câmera, microfone e áudio estáveis durante a live.</string>
+    <string name="channel_chat_alerts_name">Alertas de Chat e IA</string>
+    <string name="channel_chat_alerts_desc">Notifica perguntas importantes e momentos detectados no chat.</string>
+
+    <!-- Broadcast Formats -->
+    <string name="format_horizontal_title">Live Horizontal</string>
+    <string name="format_horizontal_subtitle">Formato tradicional 16:9</string>
+    <string name="format_vertical_title">Live Vertical</string>
+    <string name="format_vertical_subtitle">Estilo Shorts 9:16</string>
+
+    <!-- Common Actions -->
+    <string name="action_start_live">Iniciar Live</string>
+    <string name="action_stop_live">Encerrar Live</string>
+    <string name="action_mark_moment">Marcar Momento</string>
+    <string name="action_connect_youtube">Conectar YouTube</string>
+    <string name="action_disconnect_youtube">Desconectar Conta</string>
+
+    <!-- Permissions -->
+    <string name="permission_camera_mic_rationale">Permita acesso à câmera e ao microfone para transmitir, gravar cortes locais e monitorar a voz no estúdio de áudio.</string>
+    <string name="permission_grant_button">Conceder Permissões</string>
+</resources>

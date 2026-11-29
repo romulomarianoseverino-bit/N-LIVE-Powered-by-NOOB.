@@ -1,0 +1,491 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.LivePulseApplication
+import com.example.data.local.BroadcastSessionEntity
+import com.example.data.local.ChatMessageEntity
+import com.example.data.local.HighlightMomentEntity
+import com.example.data.local.PublicationItemEntity
+import com.example.data.local.StudioPreferences
+import com.example.data.local.SystemLogEntity
+import com.example.data.local.VideoClipEntity
+import com.example.domain.model.AudioControlMode
+import com.example.domain.model.HardwareTelemetry
+import com.example.domain.model.MomentTriggerReason
+import com.example.domain.model.QuotaUsageState
+import com.example.domain.model.StreamFormat
+import com.example.domain.model.StreamLifecycleState
+import com.example.domain.model.YouTubeAccountState
+import com.example.engine.AiCapabilityReport
+import com.example.engine.AudioEngineState
+import com.example.engine.GeneratedMetadataSuggestion
+import com.example.media.ClipExportState
+import com.example.media.LiveStreamTransportState
+import com.example.service.LiveStreamForegroundService
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+enum class ChatFilterOption(val label: String) {
+    COMBINED("Combinado"),
+    HORIZONTAL_ONLY("Live Horizontal 16:9"),
+    VERTICAL_ONLY("Live Vertical 9:16"),
+    QUESTIONS_ONLY("Perguntas"),
+    EVENTS_ONLY("Eventos & Destaques")
+}
+
+class StudioViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as LivePulseApplication
+    private val repo = app.repository
+    val audioEngine = app.audioEngine
+    val liveStreamEngine = app.liveStreamEngine
+    val media3Processor = app.media3ClipProcessor
+    val ttsManager = app.ttsManager
+
+    val sessions: StateFlow<List<BroadcastSessionEntity>> = repo.sessionsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val approvedMessages: StateFlow<List<ChatMessageEntity>> = repo.approvedMessagesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val heldMessages: StateFlow<List<ChatMessageEntity>> = repo.heldMessagesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val moments: StateFlow<List<HighlightMomentEntity>> = repo.momentsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val clips: StateFlow<List<VideoClipEntity>> = repo.clipsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val publications: StateFlow<List<PublicationItemEntity>> = repo.publicationsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val logs: StateFlow<List<SystemLogEntity>> = repo.logsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val preferences: StateFlow<StudioPreferences> = repo.preferencesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudioPreferences())
+
+    val quotaState: StateFlow<QuotaUsageState> = repo.quotaFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), QuotaUsageState())
+
+    val accountState: StateFlow<YouTubeAccountState> = repo.accountState
+
+    val telemetry: StateFlow<HardwareTelemetry> = app.telemetryMonitor.observeTelemetry(3500L)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), app.telemetryMonitor.readSnapshot())
+
+    val audioState: StateFlow<AudioEngineState> = audioEngine.state
+    val streamTransportState: StateFlow<LiveStreamTransportState> = liveStreamEngine.state
+    val exportState: StateFlow<ClipExportState> = media3Processor.exportState
+    val isTtsSpeaking: StateFlow<Boolean> = ttsManager.isSpeaking
+    val ttsQueueSize: StateFlow<Int> = ttsManager.queueSize
+
+    private val _selectedFormat = MutableStateFlow(StreamFormat.HORIZONTAL_16_9)
+    val selectedFormat: StateFlow<StreamFormat> = _selectedFormat.asStateFlow()
+
+    private val _activeSession = MutableStateFlow<BroadcastSessionEntity?>(null)
+    val activeSession: StateFlow<BroadcastSessionEntity?> = _activeSession.asStateFlow()
+
+    private val _chatFilter = MutableStateFlow(ChatFilterOption.COMBINED)
+    val chatFilter: StateFlow<ChatFilterOption> = _chatFilter.asStateFlow()
+
+    private val _liveViewersCount = MutableStateFlow<Int?>(null)
+    val liveViewersCount: StateFlow<Int?> = _liveViewersCount.asStateFlow()
+
+    private val _topTopics = MutableStateFlow<List<Pair<String, Int>>>(emptyList())
+    val topTopics: StateFlow<List<Pair<String, Int>>> = _topTopics.asStateFlow()
+
+    private val _aiCapability = MutableStateFlow(
+        repo.aiAnalyzer.probeDeviceCapability(app, StudioPreferences().aiExecutionMode)
+    )
+    val aiCapability: StateFlow<AiCapabilityReport> = _aiCapability.asStateFlow()
+
+    private val _feedbackBanner = MutableStateFlow<String?>(null)
+    val feedbackBanner: StateFlow<String?> = _feedbackBanner.asStateFlow()
+
+    private var chatPollingJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            preferences.collect { prefs ->
+                audioEngine.updatePreferences(
+                    mode = prefs.audioMode,
+                    micGain = prefs.micVolume,
+                    musicTargetGain = prefs.musicVolume,
+                    duckingFloor = prefs.duckingFloor,
+                    vadSensitivity = prefs.vadSensitivity
+                )
+                ttsManager.applyConfig(prefs.ttsRate, prefs.ttsPitch, prefs.ttsVolume, prefs.ttsVoiceName)
+                _aiCapability.value = repo.aiAnalyzer.probeDeviceCapability(app, prefs.aiExecutionMode)
+            }
+        }
+
+        audioEngine.onVoicePeakDetected = { peak ->
+            val current = _activeSession.value
+            if (current != null && current.lifecycleState == StreamLifecycleState.LIVE.name && preferences.value.autoHighlightDetection) {
+                viewModelScope.launch {
+                    repo.recordHighlightMoment(
+                        sessionId = current.id,
+                        title = "Pico de voz (${(peak * 100).toInt()}%)",
+                        reason = MomentTriggerReason.VOICE_PEAK,
+                        score = peak
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectFormat(format: StreamFormat) {
+        if (_activeSession.value?.lifecycleState == StreamLifecycleState.LIVE.name) {
+            postFeedback("Encerre a transmissão atual antes de trocar entre 16:9 e 9:16.")
+            return
+        }
+        _selectedFormat.value = format
+        liveStreamEngine.startPreviewIfPossible(format)
+    }
+
+    fun startOrPrepareBroadcast(
+        title: String,
+        description: String,
+        categoryId: String,
+        privacyStatus: String,
+        thumbnailUri: String?
+    ) {
+        viewModelScope.launch {
+            val format = _selectedFormat.value
+            val created = repo.createLocalOrYouTubeBroadcast(
+                format = format,
+                title = title,
+                description = description,
+                categoryId = categoryId,
+                privacyStatus = privacyStatus,
+                thumbnailUri = thumbnailUri
+            )
+            _activeSession.value = created
+
+            LiveStreamForegroundService.start(app, created.title, format.shortLabel)
+
+            val prefs = preferences.value
+            val ingestUrl = created.ingestUrl
+            var localRecPath: String? = null
+
+            if (!ingestUrl.isNullOrBlank()) {
+                val started = liveStreamEngine.startRtmpAndOptionalRecord(
+                    rtmpUrl = ingestUrl,
+                    format = format,
+                    bitrateKbps = prefs.videoBitrateKbps,
+                    recordLocally = prefs.localRecordingEnabled,
+                    sessionId = created.id
+                )
+                localRecPath = liveStreamEngine.state.value.localRecordingPath
+                if (started) {
+                    repo.transitionYouTubeBroadcast(created.copy(localRecordingPath = localRecPath), StreamLifecycleState.LIVE)
+                    _activeSession.value = created.copy(
+                        localRecordingPath = localRecPath,
+                        lifecycleState = StreamLifecycleState.LIVE.name
+                    )
+                    startYouTubeChatPolling(created)
+                    postFeedback("Transmissão ${format.shortLabel} iniciada no YouTube!")
+                }
+            } else {
+                // Local studio capture mode when YouTube OAuth isn't connected yet
+                localRecPath = if (prefs.localRecordingEnabled) {
+                    liveStreamEngine.startLocalRecordingOnly(format, created.id)
+                } else null
+                val liveLocal = created.copy(
+                    localRecordingPath = localRecPath,
+                    lifecycleState = StreamLifecycleState.LIVE.name
+                )
+                repo.updateSession(liveLocal)
+                _activeSession.value = liveLocal
+                postFeedback("Sessão local ${format.shortLabel} ativa (conecte OAuth YouTube nas Configurações para transmitir ao vivo).")
+            }
+        }
+    }
+
+    fun endActiveBroadcast() {
+        viewModelScope.launch {
+            chatPollingJob?.cancel()
+            chatPollingJob = null
+            liveStreamEngine.stopAll()
+            LiveStreamForegroundService.stop(app)
+
+            val current = _activeSession.value
+            if (current != null) {
+                repo.transitionYouTubeBroadcast(current, StreamLifecycleState.ENDED)
+                _activeSession.value = current.copy(lifecycleState = StreamLifecycleState.ENDED.name)
+                postFeedback("Transmissão encerrada e salva no histórico.")
+            }
+        }
+    }
+
+    fun markCurrentMoment(customTitle: String = "Momento marcado ao vivo") {
+        viewModelScope.launch {
+            val sessionId = _activeSession.value?.id ?: sessions.value.firstOrNull()?.id ?: 0L
+            repo.recordHighlightMoment(
+                sessionId = sessionId,
+                title = customTitle,
+                reason = MomentTriggerReason.MANUAL_MARK,
+                score = 1.0f
+            )
+            postFeedback("Momento registrado com contexto de -${preferences.value.clipPreContextSec}s/+${preferences.value.clipPostContextSec}s.")
+        }
+    }
+
+    fun setChatFilter(option: ChatFilterOption) {
+        _chatFilter.value = option
+    }
+
+    fun analyzeAndIngestCustomChatMessage(
+        author: String,
+        text: String,
+        originFormat: StreamFormat,
+        youtubeModerationState: String? = null
+    ) {
+        viewModelScope.launch {
+            val sessionId = _activeSession.value?.id ?: sessions.value.firstOrNull()?.id ?: 1L
+            repo.ingestChatMessage(
+                messageId = "local_${UUID.randomUUID()}",
+                sessionId = sessionId,
+                originFormat = originFormat,
+                authorName = author.ifBlank { "Espectador" },
+                text = text,
+                youtubeModerationState = youtubeModerationState
+            )
+            _topTopics.value = repo.aiAnalyzer.getTopRecurringTopics(5)
+        }
+    }
+
+    fun sendChatReply(text: String) {
+        viewModelScope.launch {
+            val active = _activeSession.value
+            if (active == null || active.activeLiveChatId.isNullOrBlank()) {
+                postFeedback("Nenhuma transmissão YouTube com chat ativo conectada.")
+                return@launch
+            }
+            val result = repo.sendChatMessageToYouTube(active, text)
+            if (result.isSuccess) {
+                postFeedback("Mensagem enviada ao chat do YouTube.")
+            } else {
+                postFeedback(result.exceptionOrNull()?.localizedMessage ?: "Erro ao enviar mensagem")
+            }
+        }
+    }
+
+    fun approveHeldMessage(message: ChatMessageEntity) {
+        viewModelScope.launch {
+            repo.approveHeldMessageForTts(message)
+            postFeedback("Mensagem liberada manualmente e enviada para leitura.")
+        }
+    }
+
+    fun generateBroadcastSuggestion(title: String, categoryName: String): GeneratedMetadataSuggestion {
+        return repo.aiAnalyzer.generateBroadcastMetadata(
+            format = _selectedFormat.value,
+            currentTitle = title,
+            categoryName = categoryName,
+            recentMessages = approvedMessages.value
+        )
+    }
+
+    fun generateClipSuggestion(moment: HighlightMomentEntity, vertical916: Boolean): GeneratedMetadataSuggestion {
+        val reason = runCatching { MomentTriggerReason.valueOf(moment.triggerReason) }
+            .getOrDefault(MomentTriggerReason.MANUAL_MARK)
+        return repo.aiAnalyzer.generateClipMetadata(moment.title, reason, vertical916)
+    }
+
+    fun setAudioMode(mode: AudioControlMode) {
+        audioEngine.setMode(mode)
+        viewModelScope.launch {
+            repo.updatePreferences { it.copy(audioMode = mode) }
+        }
+    }
+
+    fun loadLocalMusicTrack(uri: Uri) {
+        val name = resolveDisplayName(uri) ?: "Faixa de áudio selecionada"
+        audioEngine.loadMusicTrack(uri, name)
+    }
+
+    fun exportAndSaveClip(
+        sourceUri: Uri,
+        momentId: Long?,
+        sessionId: Long?,
+        startMs: Long,
+        endMs: Long,
+        vertical916: Boolean,
+        subtitleText: String,
+        title: String,
+        description: String,
+        hashtags: String,
+        scheduleTimestampMs: Long?
+    ) {
+        viewModelScope.launch {
+            val safeFileName = "LivePulse_${System.currentTimeMillis()}"
+            val result = media3Processor.exportClip(
+                sourceUri = sourceUri,
+                startMs = startMs,
+                endMs = endMs,
+                convertToVertical916 = vertical916,
+                subtitleText = subtitleText,
+                outputFileName = safeFileName
+            )
+            if (result.isSuccess) {
+                val (localPath, mediaStoreUri) = result.getOrThrow()
+                val clip = VideoClipEntity(
+                    momentId = momentId,
+                    sessionId = sessionId,
+                    title = title,
+                    description = description,
+                    hashtags = hashtags,
+                    subtitleText = subtitleText,
+                    sourceUri = sourceUri.toString(),
+                    exportedFilePath = localPath,
+                    mediaStoreUri = mediaStoreUri,
+                    startMs = startMs,
+                    endMs = endMs,
+                    convertToVertical916 = vertical916
+                )
+                val clipId = repo.saveVideoClip(clip)
+                repo.queueClipForPublication(clip.copy(id = clipId), scheduleTimestampMs)
+                postFeedback("Corte salvo na galeria (Movies/LivePulseStudio) e adicionado à Central de Publicações!")
+            } else {
+                postFeedback("Erro na exportação Media3: ${result.exceptionOrNull()?.localizedMessage}")
+            }
+        }
+    }
+
+    fun preparePublicationOnly(
+        title: String,
+        description: String,
+        hashtags: String,
+        vertical916: Boolean,
+        scheduledAtMs: Long?
+    ) {
+        viewModelScope.launch {
+            val clip = VideoClipEntity(
+                title = title,
+                description = description,
+                hashtags = hashtags,
+                sourceUri = "",
+                convertToVertical916 = vertical916
+            )
+            val id = repo.saveVideoClip(clip)
+            repo.queueClipForPublication(clip.copy(id = id), scheduledAtMs)
+            postFeedback("Publicação preparada na fila (status local — exporte um vídeo para envio ao YouTube).")
+        }
+    }
+
+    fun uploadPublicationToYouTube(item: PublicationItemEntity) {
+        viewModelScope.launch {
+            val result = repo.uploadOrSchedulePublicationToYouTube(item)
+            if (result.isSuccess) {
+                postFeedback("Vídeo enviado/agendado no YouTube com sucesso!")
+            } else {
+                postFeedback(result.exceptionOrNull()?.localizedMessage ?: "Falha ao publicar")
+            }
+        }
+    }
+
+    fun deleteMoment(id: Long) = viewModelScope.launch { repo.deleteMoment(id) }
+    fun deleteClip(id: Long) = viewModelScope.launch { repo.deleteClip(id) }
+    fun deletePublication(id: Long) = viewModelScope.launch { repo.deletePublication(id) }
+
+    fun connectYouTubeOAuth(activityContext: Context) {
+        val clientId = preferences.value.youtubeOAuthClientId
+        val result = app.oauthManager.launchAuthorizationFlow(activityContext, clientId)
+        if (result.isFailure) {
+            postFeedback(result.exceptionOrNull()?.localizedMessage ?: "Configure o OAuth Client ID antes de conectar.")
+        }
+    }
+
+    fun handleOAuthIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (!data.toString().startsWith("com.aistudio.livepulsestudio.kxmpzq")) return
+        viewModelScope.launch {
+            val res = app.oauthManager.handleAuthRedirect(intent)
+            repo.refreshAccountStateSync()
+            if (res.isSuccess) {
+                postFeedback("Conta YouTube conectada: ${res.getOrNull()?.channelTitle ?: "Canal autorizado"}")
+            } else {
+                postFeedback("Falha OAuth: ${res.exceptionOrNull()?.localizedMessage}")
+            }
+        }
+    }
+
+    fun disconnectYouTube() {
+        viewModelScope.launch {
+            app.oauthManager.disconnect()
+            repo.refreshAccountStateSync()
+            postFeedback("Conta YouTube desconectada e tokens removidos do Keystore.")
+        }
+    }
+
+    fun updatePreferences(transform: (StudioPreferences) -> StudioPreferences) {
+        viewModelScope.launch { repo.updatePreferences(transform) }
+    }
+
+    fun exportBackupJson(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val json = repo.exportLocalBackupJson()
+            onReady(json)
+            postFeedback("Resumo de backup JSON gerado com sucesso.")
+        }
+    }
+
+    fun clearLogs() = viewModelScope.launch { repo.clearLogs() }
+
+    fun dismissFeedback() {
+        _feedbackBanner.value = null
+    }
+
+    private fun postFeedback(msg: String) {
+        _feedbackBanner.value = msg
+    }
+
+    private fun startYouTubeChatPolling(session: BroadcastSessionEntity) {
+        chatPollingJob?.cancel()
+        if (session.activeLiveChatId.isNullOrBlank()) return
+        chatPollingJob = viewModelScope.launch {
+            var nextToken: String? = null
+            while (isActive) {
+                val res = repo.pollYouTubeLiveChat(session, nextToken)
+                _topTopics.value = repo.aiAnalyzer.getTopRecurringTopics(5)
+                _liveViewersCount.value = repo.fetchLiveConcurrentViewers(session)
+                if (res != null) {
+                    nextToken = res.first
+                    delay(res.second)
+                } else {
+                    delay(6000L)
+                }
+            }
+        }
+    }
+
+    private fun resolveDisplayName(uri: Uri): String? {
+        return runCatching {
+            app.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+            }
+        }.getOrNull()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        chatPollingJob?.cancel()
+    }
+}

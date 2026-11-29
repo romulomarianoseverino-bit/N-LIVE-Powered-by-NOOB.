@@ -1,0 +1,150 @@
+package com.example.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.example.MainActivity
+import com.example.R
+
+class LiveStreamForegroundService : Service() {
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureChannels(this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Transmissão ao Vivo Ativa"
+        val formatLabel = intent?.getStringExtra(EXTRA_FORMAT) ?: "16:9"
+        val notification = buildOngoingNotification(title, formatLabel)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            }
+            startForeground(NOTIFICATION_ID_LIVE, notification, types)
+        } else {
+            startForeground(NOTIFICATION_ID_LIVE, notification)
+        }
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun buildOngoingNotification(streamTitle: String, formatLabel: String): Notification {
+        val openIntent = Intent(this, MainActivity::class.java)
+        val pendingOpen = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = Intent(this, LiveStreamForegroundService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val pendingStop = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_LIVE)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("LivePulse Studio ($formatLabel)")
+            .setContentText(streamTitle)
+            .setOngoing(true)
+            .setContentIntent(pendingOpen)
+            .addAction(0, "Encerrar Serviço", pendingStop)
+            .build()
+    }
+
+    companion object {
+        const val CHANNEL_LIVE = "livepulse_live_channel"
+        const val CHANNEL_ALERTS = "livepulse_alerts_channel"
+        private const val NOTIFICATION_ID_LIVE = 4001
+        const val ACTION_START = "com.example.service.START_LIVE"
+        const val ACTION_STOP = "com.example.service.STOP_LIVE"
+        const val EXTRA_TITLE = "extra_title"
+        const val EXTRA_FORMAT = "extra_format"
+
+        fun ensureChannels(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val liveChannel = NotificationChannel(
+                CHANNEL_LIVE,
+                context.getString(R.string.channel_live_service_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = context.getString(R.string.channel_live_service_desc)
+            }
+            val alertsChannel = NotificationChannel(
+                CHANNEL_ALERTS,
+                context.getString(R.string.channel_chat_alerts_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = context.getString(R.string.channel_chat_alerts_desc)
+            }
+            nm.createNotificationChannel(liveChannel)
+            nm.createNotificationChannel(alertsChannel)
+        }
+
+        fun postChatOrMomentAlert(context: Context, title: String, body: String, notificationId: Int) {
+            ensureChannels(context)
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val openIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setContentIntent(openIntent)
+                .build()
+            runCatching { nm.notify(notificationId, notif) }
+        }
+
+        fun start(context: Context, title: String, formatLabel: String) {
+            val intent = Intent(context, LiveStreamForegroundService::class.java).apply {
+                action = ACTION_START
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_FORMAT, formatLabel)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        fun stop(context: Context) {
+            val intent = Intent(context, LiveStreamForegroundService::class.java).apply {
+                action = ACTION_STOP
+            }
+            context.startService(intent)
+        }
+    }
+}

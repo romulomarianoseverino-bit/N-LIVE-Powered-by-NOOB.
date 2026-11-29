@@ -1,0 +1,181 @@
+package com.example.engine
+
+import android.content.Context
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import com.example.domain.model.StreamFormat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+
+data class TtsQueueItem(
+    val id: String = UUID.randomUUID().toString(),
+    val author: String,
+    val message: String,
+    val originFormat: StreamFormat,
+    val includeOriginPrefix: Boolean
+)
+
+class SmartTtsManager(context: Context) {
+
+    private val appContext = context.applicationContext
+    private var tts: TextToSpeech? = null
+    private val queue = ConcurrentLinkedQueue<TtsQueueItem>()
+
+    private val _isReady = MutableStateFlow(false)
+    val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
+
+    private val _isSpeaking = MutableStateFlow(false)
+    val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
+
+    private val _currentSpokenText = MutableStateFlow<String?>(null)
+    val currentSpokenText: StateFlow<String?> = _currentSpokenText.asStateFlow()
+
+    private val _queueSize = MutableStateFlow(0)
+    val queueSize: StateFlow<Int> = _queueSize.asStateFlow()
+
+    private val _availableVoices = MutableStateFlow<List<Voice>>(emptyList())
+    val availableVoices: StateFlow<List<Voice>> = _availableVoices.asStateFlow()
+
+    private var rate = 1.05f
+    private var pitch = 1.0f
+    private var volume = 0.9f
+    private var selectedVoiceName = ""
+    private var paused = false
+
+    init {
+        tts = TextToSpeech(appContext) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val engine = tts ?: return@TextToSpeech
+                val ptBr = Locale("pt", "BR")
+                val langRes = engine.setLanguage(ptBr)
+                if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engine.setLanguage(Locale.getDefault())
+                }
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        _isSpeaking.value = true
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        _isSpeaking.value = false
+                        _currentSpokenText.value = null
+                        if (!paused) speakNext()
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        _isSpeaking.value = false
+                        _currentSpokenText.value = null
+                        if (!paused) speakNext()
+                    }
+                })
+                val voices = runCatching {
+                    engine.voices
+                        ?.filter { it.locale.language == "pt" || it.locale.language == "en" }
+                        ?.sortedBy { it.name }
+                        ?: emptyList()
+                }.getOrDefault(emptyList())
+                _availableVoices.value = voices
+                applyConfig(rate, pitch, volume, selectedVoiceName)
+                _isReady.value = true
+            }
+        }
+    }
+
+    fun applyConfig(newRate: Float, newPitch: Float, newVolume: Float, voiceName: String) {
+        rate = newRate.coerceIn(0.6f, 2.0f)
+        pitch = newPitch.coerceIn(0.6f, 1.6f)
+        volume = newVolume.coerceIn(0.0f, 1.0f)
+        selectedVoiceName = voiceName
+        tts?.setSpeechRate(rate)
+        tts?.setPitch(pitch)
+        if (voiceName.isNotBlank()) {
+            _availableVoices.value.firstOrNull { it.name == voiceName }?.let { v ->
+                runCatching { tts?.voice = v }
+            }
+        }
+    }
+
+    fun enqueueMessage(item: TtsQueueItem) {
+        if (queue.size >= 25) {
+            queue.poll()
+        }
+        queue.offer(item)
+        _queueSize.value = queue.size
+        if (!paused && !_isSpeaking.value) {
+            speakNext()
+        }
+    }
+
+    fun speakTestSample(originFormat: StreamFormat) {
+        enqueueMessage(
+            TtsQueueItem(
+                author = "LivePulse",
+                message = "Teste de leitura inteligente com identificação de transmissão.",
+                originFormat = originFormat,
+                includeOriginPrefix = true
+            )
+        )
+    }
+
+    fun skipCurrent() {
+        tts?.stop()
+        _isSpeaking.value = false
+        _currentSpokenText.value = null
+        if (!paused) speakNext()
+    }
+
+    fun togglePause(): Boolean {
+        paused = !paused
+        if (paused) {
+            tts?.stop()
+            _isSpeaking.value = false
+        } else {
+            speakNext()
+        }
+        return paused
+    }
+
+    fun clearQueue() {
+        queue.clear()
+        _queueSize.value = 0
+        tts?.stop()
+        _isSpeaking.value = false
+        _currentSpokenText.value = null
+    }
+
+    private fun speakNext() {
+        val engine = tts ?: return
+        if (!_isReady.value || paused) return
+        val next = queue.poll()
+        _queueSize.value = queue.size
+        if (next == null) return
+
+        val originText = if (next.includeOriginPrefix) {
+            when (next.originFormat) {
+                StreamFormat.HORIZONTAL_16_9 -> "Nova mensagem na live horizontal. "
+                StreamFormat.VERTICAL_9_16 -> "Nova mensagem na live vertical. "
+            }
+        } else ""
+
+        val spoken = "$originText${next.author} disse: ${next.message}"
+        _currentSpokenText.value = spoken
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
+        }
+        engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, params, next.id)
+    }
+
+    fun release() {
+        queue.clear()
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+    }
+}
