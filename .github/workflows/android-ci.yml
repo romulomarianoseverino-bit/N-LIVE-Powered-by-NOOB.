@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Testes e APK de depuração
+    name: Testes e APKs Android
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -63,6 +63,30 @@ jobs:
       - name: Gerar APK de depuração
         run: gradle --no-daemon assembleDebug
 
+      - name: Gerar APK de lançamento com assinatura permanente
+        env:
+          N_LIVE_KEYSTORE_BASE64: ${{ secrets.N_LIVE_KEYSTORE_BASE64 }}
+          N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
+          N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
+          N_LIVE_KEY_PASSWORD: ${{ secrets.N_LIVE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${N_LIVE_KEYSTORE_BASE64:-}" ] ||
+             [ -z "${N_LIVE_STORE_PASSWORD:-}" ] ||
+             [ -z "${N_LIVE_KEY_ALIAS:-}" ] ||
+             [ -z "${N_LIVE_KEY_PASSWORD:-}" ]; then
+            echo "::notice::Assinatura release não executada: falta pelo menos um dos quatro segredos N_LIVE_*."
+            exit 0
+          fi
+
+          KEYSTORE_FILE="$GITHUB_WORKSPACE/n-live-release.jks"
+          trap 'rm -f "$KEYSTORE_FILE"' EXIT
+          printf '%s' "$N_LIVE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE"
+          export N_LIVE_KEYSTORE_PATH="$KEYSTORE_FILE"
+          gradle --no-daemon assembleRelease
+
       - name: Publicar relatórios de testes
         if: always()
         uses: actions/upload-artifact@v4
@@ -80,3 +104,12 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publicar APK de lançamento assinado
+        if: success() && hashFiles('app/build/outputs/apk/release/app-release.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: n-live-apk-release-assinado
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
