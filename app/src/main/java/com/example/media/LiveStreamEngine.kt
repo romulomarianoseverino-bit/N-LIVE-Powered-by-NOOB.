@@ -183,10 +183,6 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onConnectionFailed(reason: String) {
-        runCatching {
-            if (rtmpCamera2?.isStreaming == true) rtmpCamera2?.stopStream()
-            if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
-        }
         _state.value = _state.value.copy(
             isConnecting = false,
             isStreaming = false,
@@ -195,6 +191,10 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             currentBitrateBps = 0L,
             connectionMessage = "Falha RTMP: $reason"
         )
+        runCatching {
+            if (rtmpCamera2?.isStreaming == true) rtmpCamera2?.stopStream()
+            if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
+        }
         onStreamDisconnected?.invoke(reason)
     }
 
@@ -203,9 +203,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onDisconnect() {
-        runCatching {
-            if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
-        }
+        val wasActive = _state.value.isConnecting || _state.value.isStreaming
         _state.value = _state.value.copy(
             isConnecting = false,
             isStreaming = false,
@@ -214,7 +212,10 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             currentBitrateBps = 0L,
             connectionMessage = "Desconectado do servidor RTMP"
         )
-        onStreamDisconnected?.invoke(null)
+        runCatching {
+            if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
+        }
+        if (wasActive) onStreamDisconnected?.invoke(null)
     }
 
     override fun onAuthError() {
