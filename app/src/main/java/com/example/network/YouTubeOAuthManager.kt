@@ -42,7 +42,10 @@ class YouTubeOAuthManager(
     fun launchAuthorizationFlow(activityContext: Context, clientId: String): Result<Unit> {
         val cleanId = clientId.trim()
         if (cleanId.isBlank()) {
-            return Result.failure(IllegalArgumentException("Informe o OAuth Client ID do seu projeto Google Cloud nas Configurações."))
+            return Result.failure(IllegalArgumentException("Informe o ID do cliente OAuth para aplicativo Web, criado no mesmo projeto Google Cloud da API do YouTube."))
+        }
+        if (!cleanId.endsWith(".apps.googleusercontent.com")) {
+            return Result.failure(IllegalArgumentException("O ID informado não parece ser um OAuth Client ID válido do Google. Use o ID completo terminado em .apps.googleusercontent.com."))
         }
         val verifier = generateCodeVerifier()
         val challenge = generateCodeChallenge(verifier)
@@ -63,7 +66,8 @@ class YouTubeOAuthManager(
             .appendQueryParameter("code_challenge_method", "S256")
             .appendQueryParameter("state", state)
             .appendQueryParameter("access_type", "offline")
-            .appendQueryParameter("prompt", "consent")
+            .appendQueryParameter("prompt", "select_account consent")
+            .appendQueryParameter("login_hint", "romulomarianoseverino@gmail.com")
             .build()
 
         return runCatching {
