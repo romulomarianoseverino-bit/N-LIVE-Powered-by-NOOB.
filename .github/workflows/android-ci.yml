@@ -164,7 +164,7 @@ jobs:
 
       - name: Gerar APK de depuração
         id: debug_build
-        if: always() && !cancelled()
+        if: always() && steps.prepare_signing.outcome == 'success' && !cancelled()
         env:
           N_LIVE_KEYSTORE_PATH: ${{ runner.temp }}/n-live-release.jks
           N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
