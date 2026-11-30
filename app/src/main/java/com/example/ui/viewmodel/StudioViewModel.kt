@@ -119,6 +119,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val feedbackBanner: StateFlow<String?> = _feedbackBanner.asStateFlow()
 
     private var chatPollingJob: Job? = null
+    private var startRequestInProgress = false
 
     init {
         viewModelScope.launch {
@@ -199,8 +200,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectFormat(format: StreamFormat) {
-        if (_activeSession.value?.lifecycleState == StreamLifecycleState.LIVE.name) {
-            postFeedback("Encerre a transmissão atual antes de trocar entre 16:9 e 9:16.")
+        val lifecycle = _activeSession.value?.lifecycleState
+        if (lifecycle == StreamLifecycleState.LIVE.name ||
+            lifecycle == StreamLifecycleState.PREPARING.name ||
+            startRequestInProgress
+        ) {
+            postFeedback("Aguarde a conexão ou encerre a transmissão antes de trocar o formato.")
             return
         }
         _selectedFormat.value = format
@@ -214,62 +219,84 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         privacyStatus: String,
         thumbnailUri: String?
     ) {
+        val lifecycle = _activeSession.value?.lifecycleState
+        if (startRequestInProgress ||
+            lifecycle == StreamLifecycleState.PREPARING.name ||
+            lifecycle == StreamLifecycleState.LIVE.name
+        ) {
+            postFeedback("Já existe uma transmissão em preparação ou ativa.")
+            return
+        }
+
+        startRequestInProgress = true
         viewModelScope.launch {
-            val format = _selectedFormat.value
-            val created = repo.createLocalOrYouTubeBroadcast(
-                format = format,
-                title = title,
-                description = description,
-                categoryId = categoryId,
-                privacyStatus = privacyStatus,
-                thumbnailUri = thumbnailUri
-            )
-            val preparingSession = created.copy(lifecycleState = StreamLifecycleState.PREPARING.name)
-            _activeSession.value = preparingSession
-            repo.updateSession(preparingSession)
-
-            LiveStreamForegroundService.start(app, created.title, format.shortLabel)
-
-            val prefs = preferences.value
-            val ingestUrl = created.ingestUrl
-            var localRecPath: String? = null
-
-            if (!ingestUrl.isNullOrBlank()) {
-                val started = liveStreamEngine.startRtmpAndOptionalRecord(
-                    rtmpUrl = ingestUrl,
+            try {
+                val format = _selectedFormat.value
+                val created = repo.createLocalOrYouTubeBroadcast(
                     format = format,
-                    bitrateKbps = prefs.videoBitrateKbps,
-                    recordLocally = prefs.localRecordingEnabled,
-                    sessionId = created.id
+                    title = title,
+                    description = description,
+                    categoryId = categoryId,
+                    privacyStatus = privacyStatus,
+                    thumbnailUri = thumbnailUri
                 )
-                localRecPath = liveStreamEngine.state.value.localRecordingPath
-                if (started) {
-                    val currentSession = _activeSession.value
-                    if (currentSession?.lifecycleState == StreamLifecycleState.PREPARING.name) {
-                        val connectingSession = currentSession.copy(localRecordingPath = localRecPath)
-                        repo.updateSession(connectingSession)
-                        _activeSession.value = connectingSession
+                val preparingSession = created.copy(lifecycleState = StreamLifecycleState.PREPARING.name)
+                _activeSession.value = preparingSession
+                repo.updateSession(preparingSession)
+
+                LiveStreamForegroundService.start(app, created.title, format.shortLabel)
+
+                val prefs = preferences.value
+                val ingestUrl = created.ingestUrl
+
+                if (!ingestUrl.isNullOrBlank()) {
+                    val started = liveStreamEngine.startRtmpAndOptionalRecord(
+                        rtmpUrl = ingestUrl,
+                        format = format,
+                        bitrateKbps = prefs.videoBitrateKbps,
+                        recordLocally = prefs.localRecordingEnabled,
+                        sessionId = created.id
+                    )
+                    val localRecPath = liveStreamEngine.state.value.localRecordingPath
+                    if (started) {
+                        val currentSession = _activeSession.value
+                        if (currentSession?.lifecycleState == StreamLifecycleState.PREPARING.name) {
+                            val connectingSession = currentSession.copy(localRecordingPath = localRecPath)
+                            repo.updateSession(connectingSession)
+                            _activeSession.value = connectingSession
+                        }
+                        postFeedback("Solicitação enviada. Aguardando confirmação da conexão com o YouTube...")
+                    } else {
+                        val failedSession = preparingSession.copy(lifecycleState = StreamLifecycleState.ERROR.name)
+                        repo.updateSession(failedSession)
+                        _activeSession.value = failedSession
+                        LiveStreamForegroundService.stop(app)
+                        postFeedback(liveStreamEngine.state.value.connectionMessage)
                     }
-                    postFeedback("Solicitação enviada. Aguardando confirmação da conexão com o YouTube...")
                 } else {
-                    val failedSession = preparingSession.copy(lifecycleState = StreamLifecycleState.ERROR.name)
-                    repo.updateSession(failedSession)
-                    _activeSession.value = failedSession
-                    LiveStreamForegroundService.stop(app)
-                    postFeedback(liveStreamEngine.state.value.connectionMessage)
+                    // Local studio capture mode when YouTube OAuth isn't connected yet
+                    val localRecPath = if (prefs.localRecordingEnabled) {
+                        liveStreamEngine.startLocalRecordingOnly(format, created.id)
+                    } else null
+                    val liveLocal = created.copy(
+                        localRecordingPath = localRecPath,
+                        lifecycleState = StreamLifecycleState.LIVE.name
+                    )
+                    repo.updateSession(liveLocal)
+                    _activeSession.value = liveLocal
+                    postFeedback("Sessão local ${format.shortLabel} ativa (conecte OAuth YouTube nas Configurações para transmitir ao vivo).")
                 }
-            } else {
-                // Local studio capture mode when YouTube OAuth isn't connected yet
-                localRecPath = if (prefs.localRecordingEnabled) {
-                    liveStreamEngine.startLocalRecordingOnly(format, created.id)
-                } else null
-                val liveLocal = created.copy(
-                    localRecordingPath = localRecPath,
-                    lifecycleState = StreamLifecycleState.LIVE.name
-                )
-                repo.updateSession(liveLocal)
-                _activeSession.value = liveLocal
-                postFeedback("Sessão local ${format.shortLabel} ativa (conecte OAuth YouTube nas Configurações para transmitir ao vivo).")
+            } catch (error: Exception) {
+                val current = _activeSession.value
+                if (current?.lifecycleState == StreamLifecycleState.PREPARING.name) {
+                    val failedSession = current.copy(lifecycleState = StreamLifecycleState.ERROR.name)
+                    runCatching { repo.updateSession(failedSession) }
+                    _activeSession.value = failedSession
+                }
+                LiveStreamForegroundService.stop(app)
+                postFeedback("Não foi possível preparar a transmissão: ${error.localizedMessage ?: "erro inesperado"}.")
+            } finally {
+                startRequestInProgress = false
             }
         }
     }
