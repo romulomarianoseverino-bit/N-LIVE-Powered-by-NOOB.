@@ -145,10 +145,6 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
 
     fun stopAll(stoppedReason: String? = null) {
         val cam = rtmpCamera2
-        runCatching {
-            if (cam?.isRecording == true) cam.stopRecord()
-            if (cam?.isStreaming == true) cam.stopStream()
-        }
         _state.value = _state.value.copy(
             isConnecting = false,
             isStreaming = false,
@@ -156,6 +152,10 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             currentBitrateBps = 0L,
             connectionMessage = "Transmissão encerrada"
         )
+        runCatching {
+            if (cam?.isRecording == true) cam.stopRecord()
+            if (cam?.isStreaming == true) cam.stopStream()
+        }
         if (stoppedReason != null) onStreamDisconnected?.invoke(stoppedReason)
     }
 
