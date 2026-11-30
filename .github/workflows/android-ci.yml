@@ -90,6 +90,7 @@ jobs:
           import java.io.FileInputStream;
           import java.security.Key;
           import java.security.KeyStore;
+          import java.security.PrivateKey;
 
           public class ValidateNLiveKey {
             public static void main(String[] args) throws Exception {
@@ -106,7 +107,7 @@ jobs:
                 throw new IllegalStateException("O alias configurado não existe no keystore.");
               }
               Key key = store.getKey(alias, keyPassword);
-              if (key == null || !"PRIVATE".equalsIgnoreCase(key.getFormat())) {
+              if (!(key instanceof PrivateKey)) {
                 throw new IllegalStateException("A entrada encontrada não é uma chave privada utilizável.");
               }
               System.out.println("Validação concluída: keystore, alias e senha da chave privada aceitos.");
