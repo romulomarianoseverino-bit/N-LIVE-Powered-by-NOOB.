@@ -84,6 +84,39 @@ jobs:
           trap 'rm -f "$KEYSTORE_FILE"' EXIT
           printf '%s' "$N_LIVE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
           test -s "$KEYSTORE_FILE"
+
+          echo "Validando o keystore e a chave privada sem exibir senhas..."
+          cat > "$RUNNER_TEMP/ValidateNLiveKey.java" <<'JAVA'
+          import java.io.FileInputStream;
+          import java.security.Key;
+          import java.security.KeyStore;
+
+          public class ValidateNLiveKey {
+            public static void main(String[] args) throws Exception {
+              String path = System.getenv("KEYSTORE_FILE");
+              char[] storePassword = System.getenv("N_LIVE_STORE_PASSWORD").toCharArray();
+              char[] keyPassword = System.getenv("N_LIVE_KEY_PASSWORD").toCharArray();
+              String alias = System.getenv("N_LIVE_KEY_ALIAS");
+
+              KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
+              try (FileInputStream input = new FileInputStream(path)) {
+                store.load(input, storePassword);
+              }
+              if (!store.containsAlias(alias)) {
+                throw new IllegalStateException("O alias configurado não existe no keystore.");
+              }
+              Key key = store.getKey(alias, keyPassword);
+              if (key == null || !"PRIVATE".equalsIgnoreCase(key.getFormat())) {
+                throw new IllegalStateException("A entrada encontrada não é uma chave privada utilizável.");
+              }
+              System.out.println("Validação concluída: keystore, alias e senha da chave privada aceitos.");
+            }
+          }
+          JAVA
+          export KEYSTORE_FILE
+          javac "$RUNNER_TEMP/ValidateNLiveKey.java"
+          java -cp "$RUNNER_TEMP" ValidateNLiveKey
+
           export N_LIVE_KEYSTORE_PATH="$KEYSTORE_FILE"
           gradle --no-daemon assembleRelease
 
