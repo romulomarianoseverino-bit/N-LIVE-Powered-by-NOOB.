@@ -75,7 +75,7 @@ class LiveStreamForegroundService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_LIVE)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("LivePulse Studio ($formatLabel)")
+            .setContentTitle("N Live ($formatLabel)")
             .setContentText(streamTitle)
             .setOngoing(true)
             .setContentIntent(pendingOpen)
