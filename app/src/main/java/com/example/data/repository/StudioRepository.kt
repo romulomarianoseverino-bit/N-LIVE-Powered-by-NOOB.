@@ -187,10 +187,39 @@ class StudioRepository(
         prefsRepo.recordQuotaUsage(1)
 
         val stream = sResp.body()
-        val boundResp = if (stream?.id != null) {
+        if (!sResp.isSuccessful || stream?.id.isNullOrBlank()) {
+            val errorDetail = sResp.errorBody()?.string().orEmpty().take(400)
+            logEvent(
+                "YouTubeAPI",
+                "ERROR",
+                "Falha ao criar o fluxo RTMP (HTTP " + sResp.code() + "): " +
+                    errorDetail.ifBlank { "resposta sem ID de fluxo" }
+            )
+            val failedSession = BroadcastSessionEntity(
+                youtubeBroadcastId = broadcast.id,
+                format = format.name,
+                title = title,
+                description = description,
+                categoryId = categoryId,
+                privacyStatus = privacyStatus,
+                thumbnailUri = thumbnailUri,
+                lifecycleState = StreamLifecycleState.ERROR.name
+            )
+            val failedId = dao.insertSession(failedSession)
+            return failedSession.copy(id = failedId)
+        }
+
+        val boundResp = runCatching {
             prefsRepo.recordQuotaUsage(1)
-            apiService.bindBroadcastToStream("Bearer $token", broadcastId = broadcast.id!!, streamId = stream.id).body()
-        } else null
+            apiService.bindBroadcastToStream(
+                "Bearer $token",
+                broadcastId = broadcast.id!!,
+                streamId = stream!!.id!!
+            )
+        }.getOrElse { error ->
+            logEvent("YouTubeAPI", "ERROR", "Falha ao vincular live e fluxo RTMP: " + error.localizedMessage)
+            null
+        }?.takeIf { it.isSuccessful }?.body()
 
         val ingestion = stream?.cdn?.ingestionInfo
         val fullIngestUrl = if (!ingestion?.ingestionAddress.isNullOrBlank() && !ingestion?.streamName.isNullOrBlank()) {
