@@ -47,23 +47,30 @@ jobs:
 
       - name: Preparar chave de depuração temporária
         run: |
-          keytool -genkeypair -v \
-            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
+          keytool -genkeypair -v \\
+            -keystore "$GITHUB_WORKSPACE/debug.keystore" \\
+            -storepass android \\
+            -alias androiddebugkey \\
+            -keypass android \\
+            -keyalg RSA \\
+            -keysize 2048 \\
+            -validity 10000 \\
             -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Executar testes unitários
+        id: tests
         run: gradle --no-daemon testDebugUnitTest
 
       - name: Gerar APK de depuração
+        id: debug_build
+        if: always() && !cancelled()
         run: gradle --no-daemon assembleDebug
 
-      - name: Gerar APK de lançamento com assinatura permanente
+      # Mesmo padrão do Guitar Legends:
+      # segredo Base64 -> arquivo temporário protegido -> validação -> Gradle.
+      - name: Preparar e validar chave permanente de assinatura
+        id: prepare_signing
+        if: always() && !cancelled()
         env:
           N_LIVE_KEYSTORE_BASE64: ${{ secrets.N_LIVE_KEYSTORE_BASE64 }}
           N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
@@ -72,20 +79,51 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "${N_LIVE_KEYSTORE_BASE64:-}" ] ||
-             [ -z "${N_LIVE_STORE_PASSWORD:-}" ] ||
-             [ -z "${N_LIVE_KEY_ALIAS:-}" ] ||
-             [ -z "${N_LIVE_KEY_PASSWORD:-}" ]; then
-            echo "::notice::Assinatura release não executada: falta pelo menos um dos quatro segredos N_LIVE_*."
-            exit 0
+          test -n "${N_LIVE_KEYSTORE_BASE64:-}" || { echo "::error::O segredo N_LIVE_KEYSTORE_BASE64 está vazio ou indisponível."; exit 1; }
+          test -n "${N_LIVE_STORE_PASSWORD:-}" || { echo "::error::O segredo N_LIVE_STORE_PASSWORD está vazio ou indisponível."; exit 1; }
+          test -n "${N_LIVE_KEY_ALIAS:-}" || { echo "::error::O segredo N_LIVE_KEY_ALIAS está vazio ou indisponível."; exit 1; }
+          test -n "${N_LIVE_KEY_PASSWORD:-}" || { echo "::error::O segredo N_LIVE_KEY_PASSWORD está vazio ou indisponível."; exit 1; }
+
+          KEYSTORE_PATH="$RUNNER_TEMP/n-live-release.jks"
+          if ! printf '%s' "$N_LIVE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"; then
+            echo "::error::Não foi possível decodificar o keystore Base64."
+            exit 1
+          fi
+          test -s "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+
+          KEYTOOL_LOG="$RUNNER_TEMP/n-live-keytool-check.log"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$N_LIVE_STORE_PASSWORD" >"$KEYTOOL_LOG" 2>&1; then
+            echo "::error::O arquivo foi decodificado, mas a senha do keystore não foi aceita ou o arquivo está inválido."
+            exit 1
           fi
 
-          KEYSTORE_FILE="$GITHUB_WORKSPACE/n-live-release.jks"
-          trap 'rm -f "$KEYSTORE_FILE"' EXIT
-          printf '%s' "$N_LIVE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
-          test -s "$KEYSTORE_FILE"
+          if ! keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$N_LIVE_STORE_PASSWORD" >"$KEYTOOL_LOG" 2>&1; then
+            echo "::error::O keystore abriu, mas não foi possível inspecionar suas entradas."
+            exit 1
+          fi
 
-          echo "Validando o keystore e a chave privada sem exibir senhas..."
+          mapfile -t PRIVATE_KEY_ALIASES < <(awk '
+            /^Alias name: / { alias = substr($0, index($0, ": ") + 2) }
+            /^Entry type: / {
+              entry_type = substr($0, index($0, ": ") + 2)
+              if (entry_type == "PrivateKeyEntry" && alias != "") print alias
+              alias = ""
+            }
+          ' "$KEYTOOL_LOG")
+
+          if [ "${#PRIVATE_KEY_ALIASES[@]}" -ne 1 ]; then
+            echo "::error::Esperada exatamente uma entrada de chave privada; encontradas ${#PRIVATE_KEY_ALIASES[@]}."
+            exit 1
+          fi
+
+          DETECTED_ALIAS="${PRIVATE_KEY_ALIASES[0]}"
+          if [ "$DETECTED_ALIAS" != "$N_LIVE_KEY_ALIAS" ]; then
+            echo "::error::O alias do segredo N_LIVE_KEY_ALIAS não corresponde à única chave privada encontrada no keystore."
+            exit 1
+          fi
+
+          # Testa a senha da chave privada sem alterar o keystore e sem imprimir segredos.
           cat > "$RUNNER_TEMP/ValidateNLiveKey.java" <<'JAVA'
           import java.io.FileInputStream;
           import java.security.Key;
@@ -95,31 +133,56 @@ jobs:
           public class ValidateNLiveKey {
             public static void main(String[] args) throws Exception {
               String path = System.getenv("KEYSTORE_FILE");
+              String alias = System.getenv("N_LIVE_KEY_ALIAS");
               char[] storePassword = System.getenv("N_LIVE_STORE_PASSWORD").toCharArray();
               char[] keyPassword = System.getenv("N_LIVE_KEY_PASSWORD").toCharArray();
-              String alias = System.getenv("N_LIVE_KEY_ALIAS");
+              String[] types = {"PKCS12", "JKS"};
+              Exception lastError = null;
 
-              KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
-              try (FileInputStream input = new FileInputStream(path)) {
-                store.load(input, storePassword);
+              for (String type : types) {
+                try {
+                  KeyStore store = KeyStore.getInstance(type);
+                  try (FileInputStream input = new FileInputStream(path)) {
+                    store.load(input, storePassword);
+                  }
+                  if (!store.containsAlias(alias)) {
+                    throw new IllegalStateException("O alias configurado não existe no keystore.");
+                  }
+                  Key key = store.getKey(alias, keyPassword);
+                  if (!(key instanceof PrivateKey)) {
+                    throw new IllegalStateException("A entrada não contém uma chave privada utilizável.");
+                  }
+                  System.out.println("Validação concluída: formato " + type + ", keystore, alias e senha da chave privada aceitos.");
+                  return;
+                } catch (Exception error) {
+                  lastError = error;
+                }
               }
-              if (!store.containsAlias(alias)) {
-                throw new IllegalStateException("O alias configurado não existe no keystore.");
-              }
-              Key key = store.getKey(alias, keyPassword);
-              if (!(key instanceof PrivateKey)) {
-                throw new IllegalStateException("A entrada encontrada não é uma chave privada utilizável.");
-              }
-              System.out.println("Validação concluída: keystore, alias e senha da chave privada aceitos.");
+              throw new IllegalStateException(
+                "Não foi possível validar a chave privada. Verifique a senha da chave, o alias e o formato do keystore.",
+                lastError
+              );
             }
           }
           JAVA
-          export KEYSTORE_FILE
+
+          export KEYSTORE_FILE="$KEYSTORE_PATH"
           javac "$RUNNER_TEMP/ValidateNLiveKey.java"
           java -cp "$RUNNER_TEMP" ValidateNLiveKey
 
-          export N_LIVE_KEYSTORE_PATH="$KEYSTORE_FILE"
-          gradle --no-daemon assembleRelease
+          echo "N_LIVE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "N_LIVE_KEY_ALIAS=$DETECTED_ALIAS" >> "$GITHUB_ENV"
+          echo "Keystore permanente preparado e validado. Nenhuma senha foi exibida."
+
+      - name: Gerar APK de lançamento assinado
+        id: release_build
+        if: always() && steps.prepare_signing.outcome == 'success' && !cancelled()
+        env:
+          N_LIVE_KEYSTORE_PATH: ${{ runner.temp }}/n-live-release.jks
+          N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
+          N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
+          N_LIVE_KEY_PASSWORD: ${{ secrets.N_LIVE_KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease
 
       - name: Publicar relatórios de testes
         if: always()
@@ -131,7 +194,7 @@ jobs:
           retention-days: 14
 
       - name: Publicar APK de depuração
-        if: success()
+        if: always() && steps.debug_build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: n-live-apk-debug
@@ -140,10 +203,14 @@ jobs:
           retention-days: 14
 
       - name: Publicar APK de lançamento assinado
-        if: success() && hashFiles('app/build/outputs/apk/release/app-release.apk') != ''
+        if: always() && steps.release_build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: n-live-apk-release-assinado
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Remover keystore temporário do executor
+        if: always()
+        run: rm -f "$RUNNER_TEMP/n-live-release.jks" "$RUNNER_TEMP/n-live-keytool-check.log" "$RUNNER_TEMP/ValidateNLiveKey.java" "$RUNNER_TEMP/ValidateNLiveKey.class"
