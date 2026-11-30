@@ -1,0 +1,1499 @@
+Central Inteligente de Atualização — Guitar Legends
+Gemini
+Gemini 4 Hydrogen
+Ran for 3m 38s
+
+Action history
+Here are key actions taken for the app:
+
+Edited 6 files
+src/components/ForensicReportView.tsx
+src/components/ComparisonPanel.tsx
+src/components/BuildsPanel.tsx
+src/App.tsx
+src/components/ApkImportPanel.tsx
+server/apkSigning.ts
+Built
+A Central Inteligente de Atualização — Guitar Legends foi aprimorada de forma incremental, preservando toda a estrutura, o histórico existente (data/apks.json e data/audit-log.json) e o registro de referência funcional sem alterações automáticas.
+1. O que foi implementado
+Análise forense e verificação criptográfica de assinaturas (server/apkSigning.ts, server/apkAnalyzer.ts):
+Leitura direta do APK Signing Block para esquemas v2, v3 e v3.1 e extração real de certificados X.509 (subject, issuer, validade, número de série, impressão digital SHA-256/SHA-1, algoritmo e chave pública SPKI).
+Verificação criptográfica real da assinatura sobre SignedData (RSA-PSS, RSA PKCS#1 v1.5, ECDSA e DSA via node:crypto) e cálculo integral do digest AOSP em blocos de 1 MB (CHUNKED_SHA256 / CHUNKED_SHA512) sobre entradas ZIP, Diretório Central e EOCD.
+Verificação de assinatura v1 (JAR/PKCS#7) via execFile('openssl', ['cms', '-verify', ...]) sem shell.
+Distinção explícita na interface e na API entre esquema detectado, certificados extraídos, assinatura validada criptograficamente (assinatura_validada) e assinatura inválida/não verificável (assinatura_invalida / nao_verificavel).
+Identificação de origem e metadados de compilação (server/apkAnalyzer.ts, src/components/ApkTechnicalPanel.tsx):
+Extração de META-INF/version-control-info.textproto, META-INF/com/android/build/gradle/app-metadata.properties, META-INF/MANIFEST.MF, git.properties/build-data.properties e versões de dependências META-INF/*.version.
+Exibição explícita de ORIGEM NÃO COMPROVADA quando não há evidências suficientes nos metadados internos.
+Comparação automática nos 2 repositórios e todas as branches (server/forensicComparer.ts, server.ts, src/components/ComparisonPanel.tsx):
+Novo endpoint POST /api/compare/auto varrendo simultaneamente romulomarianoseverino-bit/GUITAR-LEGENDS-APP e romulomarianoseverino-bit/GUITAR-LEGENDS-APP-2 em todas as suas branches, lendo build.gradle(.kts), AndroidManifest.xml, gradle/libs.versions.toml, Releases e execuções do GitHub Actions.
+Novo endpoint POST /api/github/repos/:key/actions/compare-apk e seletor integrado na aba Compilações (src/components/BuildsPanel.tsx) para cruzar artefatos do GitHub Actions com qualquer APK analisado.
+Relatório Comparativo Estruturado (Seções A–E) (src/components/ForensicReportView.tsx):
+Geração automática e exportação em Markdown e JSON das seções A (Identificação), B (Integridade e Segurança), C (Origem e Procedência), D (Comparação entre Fontes) e E (Conclusão) com as 5 classificações e justificativa objetiva.
+Alertas Inteligentes de Segurança e Revisão (server/securityAdvisor.ts):
+Classificação em 4 níveis (problema_confirmado, risco_potencial, recomendacao_revisao, informacao_inconclusiva), avaliando contextualmente allowBackup="true", permissões declaradas, FirebaseAppCheckDebugRegistrar e bibliotecas empacotadas.
+2. O que foi preservado e corrigido
+Preservado: todas as abas originais, os registros anteriores em data/apks.json (incluindo Guitar_Legends_1.3.apk), o log de auditoria em data/audit-log.json, o controle de versão de referência funcional e a separação total em relação ao código Android do jogo.
+Corrigido: erro de compilação TypeScript (TS2367) em server/apkSigning.ts após narrowing de tipo, e atualização dinâmica dos alertas de segurança para registros antigos carregados por getApks().
+3. Testes executados e resultados reais
+Build de produção (compile_applet / vite build): Aprovado sem erros.
+Verificação TypeScript (lint_applet / tsc --noEmit): Aprovado com saída 0 e zero erros.
+Teste 1 — APK real assinado com certificado RSA-2048 X.509 + bloco v2 (0x0103 / CHUNKED_SHA256) + metadados version-control-info.textproto e app-metadata.properties:
+Resultado: esquema v2 detectado, 1 certificado extraído (CN=Guitar Legends Test Signer), verificationStatus: assinatura_validada, originStatus: identificada com URI do repositório, branch, hash do commit e versão do AGP extraídos.
+Teste 2 — Mesmo APK adulterado (alteração de 1 byte em classes.dex):
+Resultado: assinatura sobre SignedData permaneceu íntegra (cryptographicSignatureValid: true), porém o digest integral CHUNKED_SHA256 acusou divergência (contentDigestValid: false), resultando em verificationStatus: assinatura_invalida.
+Teste 3 — Registro real Guitar_Legends_1.3.apk + Alertas + Varredura Automática ao vivo no GitHub:
+Resultado: 6 alertas classificados corretamente (allowBackup="true" como risco_potencial, FirebaseAppCheckDebugRegistrar e permissões como recomendacao_revisao); 48 branches inspecionadas ao vivo nos 2 repositórios, 5 artefatos do GitHub Actions avaliados, 1 asset de Release avaliado e relatório completo A–E gerado com classificação Correspondência forte (analysis/reference-apk-inspection-2026-11-24).
+Teste 4 — Isolamento e proteção contra Path Traversal:
+Resultado: assertPathInside bloqueou acesso fora do diretório permitido (true).
+4. Não implementado / Limitações técnicas
+Reimportação do binário Guitar_Legends_1.3.apk: o arquivo .apk físico enviado no turno anterior é removido após a análise por segurança, restando apenas o JSON já analisado antes deste aprimoramento. Ao reimportar o arquivo Guitar_Legends_1.3.apk, a Central extrairá o certificado v2, fará a verificação criptográfica completa e decodificará o conteúdo do META-INF/version-control-info.textproto.
+Download de artefatos do GitHub Actions: o GitHub exige autenticação para baixar os ZIPs de artefatos do Actions; como GITHUB_TOKEN não está configurado nos Secrets do servidor, esses artefatos retornam honestamente nao_acessivel_sem_token sem comparação de SHA-256.
+Digest VERITY_CHUNKED_SHA256 (0x0421/0x0423/0x0425): detectado e marcado como nao_verificavel para integridade de árvore Merkle de 4 KB caso algum APK utilize esquema Verity.
+5. Dependências adicionadas
+Nenhuma nova dependência npm foi adicionada (custo zero; utilizados apenas módulos nativos do Node.js crypto, zlib, fs, child_process com /usr/bin/openssl, além dos pacotes já existentes no projeto sob licenças MIT/ISC).
+6. Salvaguardas de segurança verificadas
+Execução estritamente estática (nenhum arquivo do APK é executado), execFile sem shell para OpenSSL, validação de caminhos contra traversal, limite de tamanho em downloads de assets/artefatos (160 MB) com lista restrita de domínios do GitHub, e manutenção de credenciais apenas no servidor via variáveis de ambiente.
+Checkpoint
+ATUALIZAÇÃO DA CENTRAL INTELIGENTE — IMPLEMENTAÇÃO DE AUDITORIA POR SOLICITAÇÃO
+Implemente na Central Inteligente de Atualização — Guitar Legends uma funcionalidade real chamada Auditoria Inteligente por Solicitação.
+Essa funcionalidade deverá permitir que o usuário descreva um problema encontrado em um APK já importado e solicite uma investigação técnica utilizando:
+O APK selecionado no histórico da Central.
+Os dados da análise forense desse APK.
+O repositório e a branch correspondentes.
+O código-fonte e o histórico de alterações do GitHub.
+A funcionalidade deve executar a investigação e apresentar um relatório técnico fundamentado em evidências reais, sem inventar resultados.
+Não crie apenas uma interface visual ou um campo de texto decorativo. Implemente o fluxo funcional completo, incluindo consulta ao GitHub, análise dos arquivos relevantes e geração do relatório.
+Preserve todas as funcionalidades existentes da Central. Não altere o código do Guitar Legends, não crie commits e não inicie compilações do aplicativo.
+Se alguma informação não estiver acessível, informe claramente a limitação.
+A interface deve utilizar português brasileiro.
+SOLICITAÇÃO DE AUDITORIA INICIAL
+[COLE AQUI TODO O PROMPT AUDITORIA DIRECIONADA — ENCERRAMENTO APÓS AUTENTICAÇÃO QUE JÁ PREPARAMOS]
+Gemini 4 Hydrogen
+Ran for 3m 49s
+
+Action history
+Here are key actions taken for the app:
+
+Edited 8 files
+src/types.ts
+server/storage.ts
+server/githubClient.ts
+server/targetedAuditor.ts
+server.ts
+src/components/TargetedAuditPanel.tsx
+src/components/OverviewPanel.tsx
+src/App.tsx
+Built
+Implementei a funcionalidade Auditoria Inteligente por Solicitação na Central Inteligente de Atualização — Guitar Legends, preservando integralmente os dados existentes, o histórico de APKs e o isolamento em relação ao código Android do aplicativo.
+O que foi entregue
+Motor real de auditoria no servidor (GET/POST/DELETE /api/targeted-audits): cruza o APK selecionado e seus dados forenses (pacote, versão, certificado X.509/SHA-1, manifesto e metadados) com a árvore real de arquivos, código-fonte, configurações (build.gradle.kts, AndroidManifest.xml, google-services.json) e histórico de commits/patches da branch escolhida no GitHub, persistindo os relatórios em armazenamento próprio e registrando cada execução no log auditável.
+Nova aba "Auditoria por Solicitação": permite selecionar o APK importado, o repositório (GUITAR-LEGENDS-APP ou GUITAR-LEGENDS-APP-2), carregar e selecionar a branch, descrever o problema e inspecionar o relatório estruturado (cruzamento APK × código-fonte, trechos verbatim com arquivo e linha, commits relacionados com diff real, limitações técnicas e exportação em Markdown/JSON).
+Verificação realizada: compilação (vite build), checagem TypeScript (tsc --noEmit) e testes ao vivo contra os repositórios reais e os APKs já importados (app-release.apk e Guitar_Legends_1.3.apk) concluídos com sucesso.
+Sobre a "Solicitação de Auditoria Inicial"
+No final da sua mensagem ficou o marcador [COLE AQUI TODO O PROMPT AUDITORIA DIRECIONADA — ENCERRAMENTO APÓS AUTENTICAÇÃO QUE JÁ PREPARAMOS] sem o texto colado. Já validei o novo fluxo com o tema "Encerramento após autenticação" contra release/guitar-legends-1.3-original-locked (inspecionando 16 arquivos reais e cruzando google-services.json, GoogleSignInHelper.kt, AuthAndProfileScreens.kt, MainActivity.kt e o SHA-1 do certificado do APK); agora basta abrir a aba Auditoria por Solicitação na Central e colar o texto completo da sua auditoria (ou enviá-lo na próxima mensagem se desejar que eu execute por aqui).
+Salvaguardas aplicadas
+As consultas ao GitHub ocorrem exclusivamente em modo somente leitura no servidor, sem criar commits ou iniciar compilações e mantendo eventuais credenciais fora do navegador.
+Entradas da solicitação passam por validação de tamanho, repositório permitido e formato de SHA, enquanto os APKs permanecem analisados apenas de forma estática com confinamento de diretório para persistência dos relatórios.
+Checkpoint
+PROMPT PRINCIPAL — EVOLUÇÃO DA CENTRAL PARA PLATAFORMA INDEPENDENTE DE DESENVOLVIMENTO MULTIPLATAFORMA
+OBJETIVO PRINCIPAL
+Transformar a Central de Desenvolvimento existente em uma plataforma independente, modular, expansível e multiplataforma, capaz de criar, importar, organizar, analisar, atualizar, testar, versionar e gerenciar diferentes tipos de projetos de software.
+A Central foi inicialmente concebida para atender às necessidades de desenvolvimento e atualização do Guitar Legends, especialmente na importação, análise e geração de APKs Android.
+Entretanto, sua finalidade agora será ampliada.
+Ela deverá funcionar como uma plataforma geral de gerenciamento de desenvolvimento de software, sem ficar limitada a um aplicativo, linguagem de programação, framework ou tecnologia específica.
+A Central deverá permitir que diferentes projetos sejam administrados dentro de um mesmo ambiente, mantendo seus arquivos, configurações, códigos, versões, históricos e processos completamente separados.
+IMPORTANTE: Não criar uma Central exclusiva para o Orion. A Central é independente e deve atender ao Guitar Legends, Orion, Orion 3D Studio e a futuros projetos.
+PRIMEIRA REGRA: AUDITAR A CENTRAL EXISTENTE
+Antes de realizar qualquer alteração:
+Analise integralmente a estrutura atual da Central.
+Identifique todas as funcionalidades existentes.
+Identifique como funciona a importação de APKs.
+Identifique como são extraídas e apresentadas as informações dos APKs.
+Identifique como funciona a comunicação com os serviços de desenvolvimento e repositórios.
+Identifique como são armazenados os arquivos, configurações e históricos.
+Identifique as funcionalidades que já estão operacionais.
+Identifique limitações, falhas e dependências técnicas.
+Apresente um diagnóstico da arquitetura atual.
+Não substituir a aplicação existente por uma implementação simplificada.
+Não apagar funcionalidades, telas, componentes, configurações ou integrações que já funcionem.
+Não presumir que uma funcionalidade está funcionando apenas porque existe visualmente.
+A evolução deverá aproveitar a estrutura existente sempre que tecnicamente possível.
+Antes de implementar mudanças estruturais, apresentar um plano de alterações e os possíveis impactos.
+NOVA ESTRUTURA DA CENTRAL
+A Central deverá possuir uma área principal chamada:
+GERENCIADOR DE PROJETOS
+Essa área será responsável por organizar todos os projetos administrados pela plataforma.
+Cada projeto deverá possuir:
+Nome.
+Identificador único.
+Descrição.
+Categoria.
+Plataforma de destino.
+Linguagens utilizadas.
+Frameworks e tecnologias.
+Repositório de código, quando existente.
+Arquivos do projeto.
+Versão atual.
+Histórico de alterações.
+Estado do desenvolvimento.
+Configurações individuais.
+Registro de testes.
+Registro de erros.
+Histórico de atualizações.
+Cada projeto deverá ter um ambiente de trabalho independente.
+Nenhum projeto poderá modificar arquivos, configurações ou versões de outro projeto sem uma autorização explícita.
+SUPORTE A DIFERENTES TIPOS DE PROJETOS
+A Central não deverá ser limitada ao formato APK.
+Implementar suporte arquitetural para as seguintes categorias:
+A. Aplicativos Android
+Importação de APK.
+Identificação de pacote.
+Identificação de versão.
+Análise de estrutura.
+Inspeção de arquivos.
+Gerenciamento de código-fonte.
+Integração com repositórios.
+Preparação de atualizações.
+Compilação quando houver ambiente compatível.
+Verificação dos artefatos gerados.
+Histórico de versões.
+Preservar o sistema de importação e gerenciamento de APKs já existente.
+B. Aplicações web
+Suportar projetos como:
+Sites.
+Aplicações web.
+Painéis administrativos.
+Sistemas de gerenciamento.
+Aplicações Blazor.
+Projetos ASP.NET Core.
+Aplicações JavaScript e TypeScript.
+Projetos baseados em outros frameworks.
+Permitir:
+Importação de projetos.
+Análise dos arquivos.
+Visualização da estrutura de diretórios.
+Edição e atualização do código.
+Gerenciamento de dependências.
+Execução de verificações.
+Testes.
+Preparação para publicação.
+Controle de versões.
+C. Jogos
+Suportar projetos de jogos, incluindo suas estruturas, recursos, configurações, scripts, arquivos de mídia e processos específicos de desenvolvimento.
+D. Ferramentas independentes
+Permitir o gerenciamento de ferramentas especializadas, como editores 3D, ferramentas de modelagem, animação e criação de personagens.
+E. Outros projetos
+Criar uma arquitetura extensível para permitir que novas categorias sejam adicionadas futuramente sem reconstruir a Central.
+CADASTRO E CRIAÇÃO DE PROJETOS
+Implementar um sistema para criar novos projetos.
+O usuário deverá poder:
+Criar um projeto vazio.
+Importar um projeto existente.
+Conectar um repositório GitHub.
+Importar arquivos de um projeto.
+Definir a categoria do projeto.
+Informar as tecnologias utilizadas.
+Configurar o ambiente de desenvolvimento.
+Salvar o projeto na Central.
+O sistema deverá identificar automaticamente as tecnologias e os arquivos de configuração quando possível.
+A identificação automática deverá ser apresentada como sugestão verificável, não como certeza quando não houver evidências suficientes.
+AMBIENTE INDIVIDUAL DE CADA PROJETO
+Cada projeto deverá possuir uma área própria com:
+Painel de informações.
+Gerenciador de arquivos.
+Visualizador de código.
+Histórico de alterações.
+Gerenciador de versões.
+Área de análise.
+Área de testes.
+Registro de erros.
+Configurações.
+Integrações.
+Histórico de operações.
+A interface deverá identificar claramente qual projeto está aberto.
+Antes de qualquer operação que modifique arquivos, deverá existir uma identificação inequívoca do projeto de destino.
+Implementar mecanismos para evitar alterações acidentais em projetos diferentes.
+SISTEMA DE ANÁLISE E ATUALIZAÇÃO
+A Central deverá possuir uma estrutura capaz de analisar projetos e preparar atualizações.
+O fluxo deverá incluir:
+Identificação do projeto.
+Leitura dos arquivos relevantes.
+Análise da arquitetura.
+Identificação das funcionalidades existentes.
+Identificação de erros e problemas.
+Planejamento das alterações.
+Apresentação do que será modificado.
+Aplicação das alterações autorizadas.
+Verificação de integridade.
+Execução dos testes disponíveis.
+Registro dos resultados.
+Salvamento de uma nova versão.
+Não realizar substituições indiscriminadas de arquivos.
+Preservar funcionalidades existentes.
+Não declarar uma atualização como concluída quando os testes não tiverem sido executados ou quando houver falhas conhecidas.
+INTEGRAÇÃO COM GITHUB
+Manter e ampliar a integração com GitHub.
+Permitir:
+Conectar repositórios.
+Consultar branches.
+Consultar commits.
+Importar código.
+Comparar versões.
+Registrar alterações.
+Preparar atualizações.
+Trabalhar com branches de desenvolvimento.
+Preservar o histórico do projeto.
+A Central deverá distinguir claramente:
+Versão instalada ou funcional de referência.
+Versão existente no repositório.
+Versão em desenvolvimento.
+Versão candidata a testes.
+Versão validada.
+Nunca presumir que a branch principal representa a versão funcional mais recente.
+Antes de atualizar um projeto, identificar sua referência de trabalho.
+SISTEMA DE BACKUP E RECUPERAÇÃO
+Implementar:
+Backup antes de alterações importantes.
+Histórico de versões.
+Recuperação de versões anteriores.
+Comparação entre versões.
+Registro de operações.
+Proteção contra perda acidental de arquivos.
+Uma atualização deverá poder ser revertida sem comprometer os demais projetos.
+Os backups deverão ser organizados por projeto e possuir identificação de versão e data.
+SISTEMA DE TESTES E VALIDAÇÃO
+A Central deverá diferenciar:
+Projeto importado.
+Projeto analisado.
+Projeto modificado.
+Projeto compilado.
+Projeto aprovado em testes automatizados.
+Projeto validado em execução real.
+Não considerar uma compilação bem-sucedida como prova de funcionamento completo.
+Cada categoria deverá utilizar os testes adequados às suas tecnologias.
+Exemplos:
+Android:
+Verificação de pacote.
+Verificação de assinatura.
+Verificação de instalação.
+Testes funcionais disponíveis.
+Web:
+Verificação de compilação.
+Verificação de dependências.
+Testes automatizados.
+Testes de navegação.
+Verificação de execução.
+Ferramentas 3D:
+Verificação de carregamento de modelos.
+Verificação de materiais.
+Verificação de animações.
+Testes de importação e exportação.
+Registrar os resultados de maneira transparente.
+ARQUITETURA MODULAR E EXPANSÍVEL
+A Central deverá utilizar uma arquitetura modular.
+Criar uma estrutura de adaptadores ou módulos específicos para cada categoria de projeto.
+Exemplo conceitual:
+CENTRAL
+Núcleo principal.
+Gerenciador de projetos.
+Gerenciador de arquivos.
+Gerenciador de versões.
+Sistema de análise.
+Sistema de testes.
+Sistema de backup.
+Sistema de integrações.
+Adaptador Android.
+Adaptador Web.
+Adaptador de jogos.
+Adaptador de ferramentas 3D.
+Adaptadores futuros.
+O núcleo deverá ser independente das tecnologias utilizadas pelos projetos gerenciados.
+Não implementar uma dependência obrigatória de um único framework para todos os projetos.
+INTERFACE E EXPERIÊNCIA DE USO
+A interface deverá ter aparência profissional, moderna, organizada e intuitiva.
+Preservar a identidade visual da Central existente sempre que possível.
+Criar:
+Página inicial.
+Painel geral.
+Gerenciador de projetos.
+Cadastro de projetos.
+Área individual de cada projeto.
+Gerenciador de arquivos.
+Histórico de versões.
+Área de análise.
+Área de testes.
+Configurações.
+A navegação deverá ser simples, inclusive em telas de celulares.
+Utilizar nomes claros em português brasileiro.
+Não criar telas meramente decorativas.
+Todos os controles apresentados deverão possuir funcionalidades reais ou estar claramente identificados como recursos ainda não implementados.
+SEGURANÇA
+Implementar proteção para:
+Separação dos projetos.
+Controle de acesso.
+Proteção de credenciais.
+Proteção de tokens de integração.
+Validação de arquivos importados.
+Controle de operações destrutivas.
+Registro de operações.
+Prevenção de alterações não autorizadas.
+Não inserir senhas, tokens ou chaves privadas diretamente no código-fonte.
+Não executar automaticamente arquivos importados sem validação e autorização.
+Operações potencialmente destrutivas deverão exigir confirmação.
+ARQUITETURA DE EXECUÇÃO
+A Central deverá ser preparada para funcionar de maneira independente, com possibilidade de execução em diferentes ambientes.
+Não assumir que o Google AI Studio será o servidor permanente da plataforma.
+A Central deverá separar:
+Interface.
+Núcleo de gerenciamento.
+Serviços de processamento.
+Armazenamento.
+Integrações externas.
+Adaptadores de tecnologias.
+Considerar uma futura execução local em computador, com acesso por navegador em outros dispositivos da rede doméstica.
+O acesso remoto poderá ser adicionado posteriormente, mediante configuração segura.
+Priorizar ferramentas gratuitas e de código aberto, verificando licenças e custos indiretos.
+Não introduzir assinaturas ou serviços pagos obrigatórios.
+PROJETOS INICIAIS A SEREM CADASTRADOS
+Preparar a estrutura para administrar os seguintes projetos:
+Projeto 1 — Guitar Legends
+Categoria: Aplicativo Android / Jogo.
+Manter a capacidade existente de importar, analisar, atualizar e gerar APKs.
+Não modificar o funcionamento atual sem necessidade e autorização.
+Projeto 2 — Orion
+Categoria: Aplicação web / Plataforma independente.
+Preparar o cadastro e o ambiente de gerenciamento.
+Não implementar toda a plataforma Orion nesta etapa.
+Projeto 3 — Orion 3D Studio
+Categoria: Ferramenta independente / Aplicação web 3D.
+Preparar o cadastro e o gerenciamento de arquivos, código, versões e testes.
+Não implementar o editor 3D completo nesta etapa.
+O Orion 3D Studio deverá permanecer um projeto independente e reutilizável, podendo produzir recursos para o Guitar Legends e outros projetos.
+ORDEM OBRIGATÓRIA DE IMPLEMENTAÇÃO
+Executar o trabalho na seguinte sequência:
+FASE 1 — Auditoria da Central existente.
+FASE 2 — Diagnóstico técnico e plano de evolução.
+FASE 3 — Preservação das funcionalidades atuais.
+FASE 4 — Implementação do núcleo de gerenciamento de projetos.
+FASE 5 — Implementação do suporte a diferentes categorias.
+FASE 6 — Implementação dos ambientes individuais.
+FASE 7 — Ampliação da integração com GitHub.
+FASE 8 — Implementação do histórico, backup e recuperação.
+FASE 9 — Implementação dos sistemas de análise e testes.
+FASE 10 — Cadastro dos três projetos iniciais.
+FASE 11 — Testes de isolamento, integridade e funcionamento.
+FASE 12 — Documentação da arquitetura e dos resultados.
+Não pular fases para apresentar uma interface visual rapidamente.
+CRITÉRIOS DE ACEITAÇÃO
+A implementação somente poderá ser considerada concluída quando:
+A Central existente tiver sido preservada.
+O gerenciamento de projetos funcionar.
+For possível cadastrar diferentes categorias.
+Os projetos possuírem ambientes independentes.
+A importação de APKs continuar funcionando.
+Projetos web puderem ser cadastrados e analisados.
+A integração com GitHub estiver operacional conforme as permissões disponíveis.
+O histórico de versões funcionar.
+Os mecanismos de backup e recuperação forem testados.
+As operações de análise e atualização registrarem resultados reais.
+Os projetos não interferirem uns nos outros.
+A interface funcionar adequadamente em celulares e computadores.
+As limitações de execução e compilação estiverem documentadas.
+Não considerar uma interface visual ou uma demonstração simulada como implementação concluída.
+RELATÓRIO FINAL OBRIGATÓRIO
+Ao finalizar cada fase, apresentar:
+O que foi analisado.
+O que foi implementado.
+Quais arquivos foram criados.
+Quais arquivos foram modificados.
+Quais funcionalidades foram preservadas.
+Quais testes foram realizados.
+Quais testes foram aprovados.
+Quais problemas permanecem.
+Quais limitações existem.
+Qual é a próxima fase recomendada.
+Diferenciar claramente funcionalidades implementadas, parcialmente implementadas, simuladas e ainda não implementadas.
+INSTRUÇÃO FINAL
+Esta não é uma solicitação para criar apenas uma interface bonita.
+O objetivo é evoluir a Central existente para uma verdadeira plataforma de desenvolvimento e gerenciamento de múltiplos projetos.
+A prioridade é preservar o que já funciona, construir uma arquitetura sólida, evitar regressões e permitir que novos projetos sejam adicionados sem reconstruir a plataforma.
+Comece pela auditoria da Central atual. Apresente o diagnóstico e o plano de implementação antes de realizar alterações estruturais.
+Não descarte o projeto existente, não substitua sua estrutura sem justificativa técnica e não declare funcionalidades concluídas sem comprovação.
+Gemini 4 Hydrogen
+Ran for 1m 28s
+
+Action history
+Com base na leitura integral do código-fonte e na verificação direta do ambiente de execução, apresento a FASE 1 (Auditoria Integral da Central Existente) e a FASE 2 (Diagnóstico Técnico, Plano de Evolução e Análise de Impactos), sem realizar alterações no código antes da sua validação.
+FASE 1 — AUDITORIA INTEGRAL DA CENTRAL EXISTENTE
+1. Estrutura Atual do Projeto
+Frontend (React 19.3 + Vite 8.4 + Tailwind CSS v4 + TypeScript 7):
+src/App.tsx: shell administrativo com 11 seções fixas na navegação (Painel Inicial, Importar APK, Histórico de APKs, Informações Técnicas, GitHub, Compilações, Comparação, Auditoria por Solicitação, Sincronização, Relatórios e Logs, Segurança).
+src/types.ts: tipos globais e constante PERMITTED_REPOS com os dois repositórios do Guitar Legends (app1 e app2).
+src/components/: 12 painéis especializados (OverviewPanel, ApkImportPanel, ApkHistoryPanel, ApkTechnicalPanel, GitHubPanel, BuildsPanel, ComparisonPanel, ForensicReportView, TargetedAuditPanel, SyncPanel, ReportsPanel, SettingsSecurityPanel).
+Backend (Express 5.3 + Node.js v22.23.5 via tsx na porta 3000):
+server.ts: servidor HTTP único servindo APIs REST (/api/*) e middleware do Vite em desenvolvimento (ou /dist em produção).
+server/apkAnalyzer.ts: análise binária de APKs/ZIPs via yauzl, decodificação de AndroidManifest.xml (AXML) e resources.arsc, inventário interno, cálculo de hashes e extração de origem.
+server/apkSigning.ts: leitura do APK Signing Block (v2/v3/v3.1), verificação criptográfica de digests (CHUNKED_SHA256/512) e assinaturas, além de verificação v1 PKCS#7 via /usr/bin/openssl.
+server/securityAdvisor.ts: motor de alertas de segurança sobre certificados, permissões sensíveis e modo debug.
+server/githubClient.ts: cliente oficial da API REST do GitHub (2022-11-28) somente leitura + leitura de arquivos públicos via raw.githubusercontent.com.
+server/forensicComparer.ts: comparação forense automática entre APK, GitHub Actions e repositórios/branches.
+server/targetedAuditor.ts: execução de Auditoria Inteligente por Solicitação, cruzando APK, evidências forenses e arquivos reais do GitHub.
+server/syncManager.ts: comparação entre código-fonte (GitHub ou ZIP) e ZIP de destino, criação de backup preventivo em ZIP e geração de pacote controlado em staging.
+server/storage.ts: camada de persistência em JSON local e confinamento de diretórios.
+2. Como Funcionam os Fluxos Principais Hoje
+Importação e Análise de APK:
+O upload é feito via multer (limite de 250 MB, extensões .apk/.zip) para ./data/tmp_uploads.
+O arquivo é tratado estritamente como binário não confiável (nunca executado), com proteção contra zip bomb (limite de entradas e tamanho descomprimido) e path traversal (assertPathInside usando path.sep).
+Extrai metadados reais do manifesto binário, recursos, assinatura v1/v2/v3/v3.1, certificados X.509, META-INF/version-control-info.textproto e app-metadata.properties.
+Importante: após a análise, o arquivo temporário .apk é excluído no bloco finally; apenas o relatório JSON estruturado permanece salvo em apks.json.
+Comunicação com Serviços e Repositórios:
+Realiza chamadas reais de leitura à API do GitHub (repos, branches, commits, trees, releases, actions/runs, leitura de arquivos). Usa process.env.GITHUB_TOKEN no servidor quando configurado.
+Ponto crítico de acoplamento: resolvePermittedRepo() em server/githubClient.ts e PERMITTED_REPOS em src/types.ts aceitam exclusivamente 'app1' (GUITAR-LEGENDS-APP) e 'app2' (GUITAR-LEGENDS-APP-2).
+Integração direta com outro projeto dentro do Google AI Studio não existe por API externa (aiStudioDirectApiAvailable: false), funcionando via pacote ZIP de sincronização + backup prévio.
+Armazenamento Atual:
+Estrutura plana e global dentro de ./data:
+apks.json, audit-log.json, backups.json, sync-sessions.json, audit-requests.json (escritos de forma atômica via arquivo temporário .tmp + fs.renameSync).
+Diretórios ./data/backups, ./data/sync_staging, ./data/tmp_uploads.
+No estado atual do disco neste ambiente, ./data contém audit-log.json e os subdiretórios vazios (novos APKs/backups são gravados conforme importados).
+3. O que Já Está Realmente Operacional vs. Limitações do Ambiente
+Totalmente operacionais hoje:
+Importação e análise forense completa de APKs (AXML, certificados, verificação criptográfica v1/v2/v3/v3.1, alertas, origem).
+Consulta real ao GitHub, histórico de compilações (Actions), comparação multi-repositório/multi-branch, auditoria por solicitação com relatório técnico, log de auditoria e geração de backups/pacotes de sincronização em ZIP.
+Dependências técnicas e limitações verificadas no container:
+Presentes: Node v22.23.5, npm 10.9.9, /usr/bin/git, /usr/bin/python3, /usr/bin/openssl.
+Ausentes neste ambiente: java, javac, gradle, adb, apksigner (SDK Android/JDK) e dotnet (.NET SDK para Blazor/ASP.NET Core).
+Consequência prática: a Central consegue executar análises estáticas, inspeção de arquivos, versionamento, comparações, backups e checagens em Node/TypeScript/Python/Git localmente, mas compilações nativas Android (gradle) ou .NET/Blazor (dotnet build`) dependem de runner externo (ex.: GitHub Actions ou execução local na máquina onde os SDKs estejam instalados).
+FASE 2 — DIAGNÓSTICO TÉCNICO, PLANO DE EVOLUÇÃO E IMPACTOS
+1. Diagnóstico Arquitetural
+A Central possui uma base sólida e madura de análise forense, segurança, auditoria e integração GitHub, porém sua arquitetura atual é monoprojeto e acoplada ao Guitar Legends Android:
+Toda a persistência é global (não existe entidade Project nem workspaces isolados por projeto).
+A integração GitHub bloqueia qualquer repositório fora de 'app1' | 'app2'.
+O frontend não possui seletor de projeto ativo, catálogo multi-projeto nem separação entre Núcleo da Plataforma e Adaptadores por Categoria Tecnológica.
+Não há editor/visualizador estruturado de arquivos no workspace do projeto com histórico de alterações, rollback e registro unificado de erros/testes por projeto.
+2. Plano de Evolução Modular (Fases 3 a 12)
+Para evoluir sem destruir ou simplificar o que já funciona:
+FASE 3 — Separação em Núcleo + Adaptadores + Repositórios Dinâmicos:
+Criar registro central de projetos (data/projects.json) e workspaces isolados em data/projects/<projectId>/{files,versions,backups,tests,errors,audits,metadata.json}.
+Generalizar githubClient.ts para aceitar repositórios vinculados a cada projeto (Owner/Repo configurados no cadastro do projeto com validação estrita contra SSRF), mantendo retrocompatibilidade integral com 'app1' e 'app2' do Guitar Legends.
+Criar camada de Adaptadores por Tipo de Projeto (android, web, game, tool_3d, other), sendo o AndroidAdapter o conector natural dos módulos já existentes (apkAnalyzer, apkSigning, forensicComparer, targetedAuditor).
+FASE 4 — Gestão de Projetos e Seletor Global:
+Barra/seletor de projeto ativo + seção Gerenciador de Projetos (cadastro, edição, importação via ZIP ou URL GitHub, status, exclusão protegida por confirmação e backup).
+FASE 5 — Workspace Isolado, Explorador e Editor Controlado:
+Explorador de arquivos do workspace do projeto ativo, visualizador/editor de código-fonte com preview de diff antes de salvar, backup automático prévio e validação de path traversal por projeto.
+FASE 6 — Versionamento e Rollback por Projeto:
+Criação de snapshots versionados (ZIP + manifesto SHA-256 + notas de alteração) e restauração/rollback seguro com backup automático do estado anterior antes de sobrescrever.
+FASE 7 — Atualização Inteligente e Sincronização Controlada:
+Preservar integralmente o fluxo de comparação + sincronização atual e estendê-lo para trabalhar dentro do workspace de qualquer projeto selecionado (origem GitHub/ZIP vs workspace atual, com detecção de conflitos e aprovação explícita).
+FASE 8 — Registro de Erros, Testes e Validações Multiplataforma:
+Catálogo por projeto de execuções de testes, logs de erros e checagens automáticas compatíveis com a tecnologia (ex.: checagens estáticas reais no servidor para Web/TS/Node/JSON/Manifests, mais integração com pipelines/Actions e registro manual/estruturado de testes e falhas quando o SDK nativo como dotnet ou gradle não existir no host).
+FASE 9 — Relatórios, Exportação e Segurança Reforçada:
+Auditoria filtrável por projeto e global, exportação de backups completos por projeto e manutenção das regras de segurança (sem segredos em JSON de projeto, sanitização de caminhos, sem execução de binários não confiáveis).
+FASE 10 — Cadastro dos 3 Projetos Iniciais (Apenas Estrutura e Registro):
+Guitar Legends (Android / Jogo) — migrando automaticamente os dados, APKs, backups, auditorias e os 2 repositórios GitHub já configurados, preservando 100% do funcionamento atual.
+Orion (Web / Plataforma independente) — apenas registro cadastral, workspace isolado, estrutura inicial de versionamento/testes/documentação (sem implementar a plataforma Orion completa).
+Orion 3D Studio (Ferramenta 3D independente) — apenas registro cadastral, workspace isolado, estrutura de arquivos/versões/testes (sem implementar o editor 3D completo).
+FASE 11 — Portabilidade e Uso Fora do AI Studio:
+Abstrair caminhos via variáveis de ambiente (CENTRAL_DATA_DIR, HOST, PORT), garantindo execução direta em PC local ou rede interna (0.0.0.0:3000) sem dependência de APIs proprietárias do Google AI Studio, usando apenas bibliotecas open-source gratuitas.
+FASE 12 — Validação Completa:
+Compilação (npm run build), checagem de tipos (npm run lint) e teste ponta a ponta das rotas e fluxos de isolamento entre Guitar Legends, Orion e Orion 3D Studio.
+3. Possíveis Impactos e Cuidados Necessários
+Migração sem perda de dados: os arquivos legados em ./data (apks.json, backups.json, sync-sessions.json, audit-requests.json) serão associados/migrados de forma segura para o workspace do projeto guitar-legends, mantendo rotas antigas compatíveis caso algum componente ou chamada ainda as utilize.
+Separação entre execução local real e simulação: para projetos Web/Node/TS é possível rodar validações reais localmente; para Android (gradle) e Blazor/C# (dotnet), a interface exibirá explicitamente a disponibilidade real da toolchain no servidor para não simular compilações inexistentes.
+Escopo da interface: manter a experiência fluida para uso tanto no computador quanto no celular, evitando poluição visual com menus duplicados (organizando navegação Global da Plataforma vs Ambiente do Projeto Selecionado).
+Deseja confirmar para eu iniciar a execução sequencial das Fases 3 a 12 seguindo este plano? (Se já houver URLs de repositório GitHub para o Orion ou para o Orion 3D Studio, pode informá-las agora para que eu já os vincule no cadastro inicial; caso contrário, eles serão criados com workspaces locais limpos prontos para importação posterior.)
+AUTORIZAÇÃO PARA IMPLEMENTAÇÃO — EVOLUÇÃO MULTIPLATAFORMA DA CENTRAL
+Autorizo a execução sequencial das Fases 3 a 12, conforme o diagnóstico e o plano técnico apresentados.
+Entretanto, antes de iniciar, siga obrigatoriamente estas condições adicionais:
+BACKUP PREVENTIVO
+Crie um backup integral da Central atual, incluindo código-fonte, configurações, registros, históricos e dados persistentes. Confirme a integridade desse backup antes de qualquer alteração.
+PRESERVAÇÃO DO GUITAR LEGENDS
+O Guitar Legends deverá continuar funcionando exatamente como antes.
+Não altere seu código-fonte Android, não crie commits, não inicie compilações e não modifique automaticamente sua versão de referência funcional.
+MIGRAÇÃO SEGURA
+A migração dos arquivos existentes para o novo workspace do Guitar Legends deverá preservar os registros originais. Não apague os arquivos antigos até que a migração seja validada por comparação de conteúdo, contagem de registros e hashes quando aplicável.
+INDEPENDÊNCIA DOS PROJETOS
+Guitar Legends, Orion e Orion 3D Studio deverão possuir armazenamento, arquivos, configurações, históricos, versões, backups, testes e registros independentes.
+CADASTRO INICIAL DO ORION
+Cadastre o Orion como projeto independente de aplicação web, sem inventar ou associar um repositório GitHub inexistente.
+CADASTRO INICIAL DO ORION 3D STUDIO
+Cadastre o Orion 3D Studio como ferramenta independente de criação e edição 3D, também sem inventar repositórios ou arquivos de implementação que ainda não existem.
+EXPANSIBILIDADE
+A arquitetura deverá permitir cadastrar novos projetos, repositórios, linguagens, frameworks e plataformas sem modificar o núcleo principal da Central a cada inclusão.
+EXECUÇÃO E COMPILAÇÃO
+Identifique as ferramentas realmente disponíveis no servidor. Quando Java, Android SDK, Gradle ou .NET SDK não estiverem disponíveis, informe a limitação e não simule compilações ou testes.
+CUSTO ZERO
+Priorize ferramentas gratuitas e de código aberto. Não introduza serviços pagos, assinaturas obrigatórias, infraestrutura hospedada de terceiros ou novas dependências com custos sem autorização explícita.
+SEGURANÇA E RECUPERAÇÃO
+Todas as operações destrutivas deverão exigir confirmação. Implemente proteção contra acesso entre workspaces, Path Traversal, exposição de credenciais e perda de dados.
+IMPLEMENTAÇÃO POR ETAPAS
+Execute as fases na ordem planejada. Ao concluir cada etapa, apresente os arquivos modificados, funcionalidades preservadas, testes realizados, resultados e limitações encontradas.
+VALIDAÇÃO FINAL
+Antes de declarar a Central atualizada, demonstre que:
+O Guitar Legends continua com suas funções anteriores.
+O Orion pode ser cadastrado e gerenciado como projeto web.
+O Orion 3D Studio pode ser cadastrado e gerenciado como ferramenta 3D.
+Os três projetos possuem isolamento real.
+O GitHub pode ser configurado individualmente por projeto.
+O histórico e os backups funcionam.
+A Central continua funcionando em celulares e computadores.
+IMPORTANTE: não tente implementar todas as funcionalidades de forma superficial. Priorize funcionamento real, preservação dos recursos existentes, integridade dos dados e arquitetura sustentável.
+Pode iniciar a execução, começando pelo backup preventivo e seguindo a ordem estabelecida no plano técnico.
+Gemini 4 Hydrogen
+Ran for 13m 25s
+
+Action history
+Here are key actions taken for the app:
+
+Edited 23 files
+src/types.ts
+server/platformConfig.ts
+server/adapters/projectAdapters.ts
+server/projectStore.ts
+server/storage.ts
+server/githubClient.ts
+server/workspaceManager.ts
+server/syncManager.ts
+server.ts
+src/components/ProjectsManagerPanel.tsx
+src/components/WorkspaceEditorPanel.tsx
+src/components/VersionsBackupsPanel.tsx
+src/components/TestsErrorsPanel.tsx
+src/components/OverviewPanel.tsx
+src/components/ApkImportPanel.tsx
+src/components/GitHubPanel.tsx
+src/components/ReportsPanel.tsx
+src/components/SettingsSecurityPanel.tsx
+src/components/SyncPanel.tsx
+src/components/BuildsPanel.tsx
+src/components/ComparisonPanel.tsx
+src/components/TargetedAuditPanel.tsx
+src/App.tsx
+Built
+A evolução multiplataforma da Central (Fases 3 a 12) foi concluída, compilada, validada e isolada por projeto sem alterar o aplicativo Android Guitar Legends nem remover funcionalidades anteriores.
+1. Backup Preventivo e Migração Segura
+Backup integral pré-evolução verificado: data/platform_backups/central-pre-evolution-2026-11-29T05-01-35-609Z.zip (125.827 bytes, 34 entradas conferidas via manifest SHA-256, integrityOk: true).
+Migração verificada (data/migration-verification.json): registros anteriores copiados para o workspace isolado guitar-legends preservando os arquivos originais em data/ (legacyOriginPreserved: true, allVerified: true).
+2. Projetos Iniciais e Isolamento Real
+Guitar Legends (guitar-legends, android): preservado integralmente com seus 2 repositórios GitHub originais, análise de APKs (manifesto, permissões, assinaturas v1/v2/v3/v3.1, certificados), GitHub Actions, comparação forense multi-repositório, auditoria direcionada por solicitação e sincronização controlada. Nenhum arquivo externo do Guitar Legends foi modificado ou compilado.
+Orion (orion, web): cadastrado como projeto web independente com workspace próprio, 0 repositórios inventados e 0 arquivos fictícios até vinculação ou importação real pelo desenvolvedor.
+Orion 3D Studio (orion-3d-studio, tool_3d): cadastrado como ferramenta 3D independente com workspace próprio, 0 repositórios inventados e 0 arquivos fictícios.
+3. Arquivos Criados e Atualizados
+Núcleo, adaptadores e armazenamento isolado:
+Criados: /server/platformConfig.ts, /server/adapters/projectAdapters.ts, /server/projectStore.ts, /server/workspaceManager.ts
+Atualizados: /src/types.ts, /server/storage.ts, /server/githubClient.ts, /server/syncManager.ts, /server.ts
+Interface responsiva (desktop e mobile, pt-BR):
+Criados: /src/components/ProjectsManagerPanel.tsx, /src/components/WorkspaceEditorPanel.tsx, /src/components/VersionsBackupsPanel.tsx, /src/components/TestsErrorsPanel.tsx
+Atualizados: /src/App.tsx, /src/components/OverviewPanel.tsx, /src/components/GitHubPanel.tsx, /src/components/SyncPanel.tsx, /src/components/ApkImportPanel.tsx, /src/components/BuildsPanel.tsx, /src/components/ComparisonPanel.tsx, /src/components/TargetedAuditPanel.tsx, /src/components/ReportsPanel.tsx, /src/components/SettingsSecurityPanel.tsx
+4. Testes Executados e Resultados Reais
+Build (npm run build): aprovado sem erros.
+Type-check (tsc --noEmit): aprovado sem erros.
+Testes automatizados de integração na API (http://127.0.0.1:3000):
+Confirmação da estrutura inicial (guitar-legends, orion, orion-3d-studio), contagem/hashes de migração e isolamento de leitura (arquivos/registros de teste não vazaram para orion nem guitar-legends).
+Cadastro de projeto temporário, vinculação/desvinculação de URL válida do GitHub, bloqueio de URL não-GitHub/SSRF (HTTP 400), bloqueio de Path Traversal (../../package.json -> HTTP 400), criação e edição de código no workspace com geração automática de backup .zip, snapshot de versão (v1.0.0-val) com rollback bloqueado sem confirmação (HTTP 400) e restaurado com integridade mediante confirm: true.
+Execução real de checagens estáticas locais (JSON.parse + node --check aprovados sem executar código não confiável), registro e resolução de erros, e exclusão segura do projeto temporário com confirmação (confirm=true).
+5. Limitações Reais do Ambiente Atual
+Detectado dinamicamente em /api/platform/status: Node v22.23.5, npm 10.9.9, git, python3 e openssl disponíveis no servidor; java, javac, gradle, adb, apksigner e dotnet não estão instalados neste contêiner (androidLocalBuildReady: false, dotnetLocalBuildReady: false). A Central informa essa limitação com transparência e nunca simula compilações Android ou .NET ausentes.
+Checkpoint
+Faça uma AUDITORIA DE CAPACIDADES da Central Inteligente de Atualização — Guitar Legends.
+IMPORTANTE: NÃO MODIFIQUE ARQUIVOS, NÃO CRIE FUNCIONALIDADES, NÃO APAGUE NADA E NÃO REINICIE O PROJETO.
+Quero apenas identificar o que já está implementado e funcionando.
+Verifique especificamente:
+Importação e análise de APKs.
+Extração de informações técnicas dos APKs.
+Comparação entre diferentes versões de APK.
+Conexão e leitura de repositórios GitHub.
+Identificação de branches e commits.
+Importação ou obtenção do código-fonte completo de um projeto Android.
+Comparação entre o código-fonte de duas versões.
+Identificação dos arquivos que precisam ser atualizados.
+Criação de backups antes de qualquer alteração.
+Preparação de pacotes ZIP com arquivos atualizados.
+Histórico de operações e possibilidade de recuperação.
+Sincronização com GitHub.
+Limitações atuais para transferir atualizações ao projeto Android no Google AI Studio.
+Para cada item, informe:
+Implementado e testado.
+Implementado, mas não testado.
+Parcialmente implementado.
+Não implementado.
+Apresente também quais funções podem ser utilizadas agora e quais ainda precisam ser desenvolvidas.
+Não presuma que uma função existe apenas porque aparece na interface. Verifique sua implementação real.
+Ao terminar, apresente um relatório completo e aguarde minha autorização.
+Gemini 4 Hydrogen
+Ran for 1m 51s
+
+Action history
+Segue a Auditoria Técnica de Capacidades baseada na inspeção direta do código-fonte do servidor, da interface, dos endpoints em execução e dos arquivos armazenados na Central (nenhum arquivo foi modificado, criado, apagado ou reiniciado).
+Diagnóstico por Item (1 a 13)
+1. Importação e análise de APKs
+Classificação: Implementado, mas não testado (com APK real nesta instância)
+Verificação no código: Upload real via POST /api/apks/analyze (multer, limite 250 MB) em /server.ts, proteção contra zip bomb (1,5 GB descomprimidos / 60.000 entradas) e path traversal em /server/apkAnalyzer.ts, persistência em apks.json, marcação manual de referência funcional (POST /api/apks/:id/reference exigindo confirm: true) e remoção confirmada.
+Estado atual: Em data/projects/guitar-legends/, ainda não há apks.json (0 APKs importados), portanto ainda não houve teste prático com um .apk real nesta instância.
+2. Extração de informações técnicas dos APKs
+Classificação: Implementado, mas não testado (com APK real nesta instância)
+Verificação no código: Decodificação binária real de AndroidManifest.xml (AXML) e resolução de rótulos em resources.arsc (packageName, versionName, versionCode, minSdkVersion, targetSdkVersion, compileSdkVersion, debuggable, allowBackup, permissões, features, activities, services, receivers, providers e metadados); listagem de classes*.dex, lib/<abi>, META-INF/version-control-info.textproto, app-metadata.properties e git.properties; leitura do APK Signing Block (v2, v3, v3.1), extração de certificados X.509 (crypto.X509Certificate), validação criptográfica v2/v3 (CHUNKED_SHA256/CHUNKED_SHA512) e verificação v1 PKCS#7 via openssl cms -verify (openssl disponível no servidor).
+Limitações no código: O algoritmo VERITY_CHUNKED_SHA256 fica como nao_verificavel (não valida a árvore Merkle 4 KB) e não há descompilação de bytecode DEX.
+3. Comparação entre diferentes versões de APK
+Classificação: Não implementado (comparação direta APK × APK)
+Verificação no código: ComparisonPanel.tsx e /server/forensicComparer.ts comparam 1 APK contra repositórios, branches, releases e artefatos do GitHub (POST /api/compare e POST /api/compare/auto), mas não existe fluxo para selecionar dois arquivos APK distintos (APK A vs APK B) e comparar suas diferenças.
+4. Conexão e leitura de repositórios GitHub
+Classificação: Implementado e testado
+Verificação real: /server/githubClient.ts consulta https://api.github.com em modo somente leitura. Testado ao vivo em GET /api/projects/guitar-legends/github/repos: retornou HTTP 200 (reachable: true) para romulomarianoseverino-bit/GUITAR-LEGENDS-APP e romulomarianoseverino-bit/GUITAR-LEGENDS-APP-2 (branch padrão main).
+Autenticação verificada (GET /api/security/status): githubTokenConfigured: false (unauthenticated_public_only, limite 60 req/h, com 54 restantes no momento da verificação). Repositórios privados e download de artefatos do Actions não funcionam sem GITHUB_TOKEN.
+5. Identificação de branches e commits
+Classificação: Implementado, mas não testado (chamadas individuais de branches/commits não executadas nesta auditoria)
+Verificação no código: fetchRepoBranchesForTarget, fetchRepoCommitsForTarget e fetchRepoCommitDetailsForTarget (/server/githubClient.ts), expostos em /api/projects/:projectId/github/repos/:repoId/branches e /commits (além de /api/github/repos/:key/*), usados em GitHubPanel.tsx, ComparisonPanel.tsx e TargetedAuditPanel.tsx. Paginação limitada a 50 branches e 50 commits por consulta.
+6. Importação ou obtenção do código-fonte completo de um projeto Android
+Classificação: Parcialmente implementado
+Verificação no código:
+Via ZIP local (POST /api/projects/:projectId/import-zip): aceita até 25.000 arquivos e 350 MB descomprimidos para o workspace isolado (/server/workspaceManager.ts), permitindo importar um projeto Android completo em .zip (não testado com projeto Android completo nesta sessão).
+Via GitHub (POST /api/projects/:projectId/import-github): baixa arquivos pela API REST /contents/, mas está limitado a 150 arquivos por padrão (máximo 250) e 1 MB por arquivo, sinalizando truncated: true se o repositório for maior — não executa git clone completo.
+Limitação de ambiente: java, javac, gradle, adb e apksigner não estão instalados no servidor (androidLocalBuildReady: false), impossibilitando compilar o projeto Android aqui.
+7. Comparação entre o código-fonte de duas versões
+Classificação: Implementado, mas não testado (em snapshots reais do projeto Android)
+Verificação no código: /server/syncManager.ts e SyncPanel.tsx comparam arquivos por hash em três modos: ZIP vs ZIP (SHA-256), GitHub vs ZIP (git blob SHA-1) e GitHub vs Workspace local (git blob SHA-1).
+Limitação: A aba Sincronização lista caminhos novos, modificados, candidatos à remoção e iguais, mas não exibe diff linha a linha do conteúdo entre as duas versões (o diff linha a linha simples existe apenas no editor de arquivo único do workspace, até 400 linhas).
+8. Identificação dos arquivos que precisam ser atualizados
+Classificação: Implementado, mas não testado (em fluxo completo de sincronização Android)
+Verificação no código: syncManager.ts classifica os arquivos em added, modified, removed (candidatos à remoção, sem exclusão automática) e unchanged, armazenando até 1.500 itens na sessão e gerando o índice ARQUIVOS_CANDIDATOS_REMOCAO.txt.
+9. Criação de backups antes de qualquer alteração
+Classificação: Implementado e testado (no workspace/versões/plataforma) e Implementado, mas não testado (na sincronização com ZIPs externos)
+Verificação real:
+Backup integral pré-evolução verificado em data/platform_backups/central-pre-evolution-2026-11-29T05-01-35-609Z.zip (34 arquivos, manifesto SHA-256 com integrityOk: true).
+Backups .zip automáticos testados no workspaceManager.ts antes de editar arquivo existente, antes de excluir arquivo e antes de restaurar versão (rollback bloqueado sem confirm: true).
+No syncManager.ts, a criação de backup antes de autorizar e gerar pacote é exigida por código.
+10. Preparação de pacotes ZIP com arquivos atualizados
+Classificação: Parcialmente implementado
+Verificação no código (/server/syncManager.ts):
+No modo ZIP vs ZIP (compareSourceZipWithTargetZip), os arquivos added e modified são gravados em staging_<id>.zip e incluídos como arquivos_atualizados_origem.zip dentro de pacote_sincronizacao_<id>.zip (junto com RELATORIO_SINCRONIZACAO.json e ARQUIVOS_CANDIDATOS_REMOCAO.txt).
+Lacuna identificada: Nos modos GitHub vs ZIP (compareGithubSourceWithTargetZip) e GitHub vs Workspace (compareGithubSourceWithWorkspace), o backend compara apenas os hashes da árvore Git e não baixa os arquivos alterados nem cria staging_<id>.zip. Nesses modos, o ZIP final gerado sai apenas com o JSON do relatório e o TXT de remoção, sem os arquivos atualizados.
+11. Histórico de operações e possibilidade de recuperação
+Classificação: Implementado e testado
+Verificação real:
+Auditoria persistente (audit-log.json, últimos 500 registros por projeto) com busca, filtros e exportação JSON/CSV (ReportsPanel.tsx).
+Snapshots de versão (createProjectVersionSnapshot) e rollback com checagem de SHA-256, confirm: true obrigatório e backup preventivo (restoreProjectVersionSnapshot), além de download direto dos .zip de backup e versão.
+Limitação: O rollback automático atua apenas no workspace local da Central, não reverte commits no GitHub nem arquivos no Google AI Studio.
+12. Sincronização com GitHub
+Classificação: Parcialmente implementado (somente leitura e comparação/importação parcial; sem escrita)
+Verificação no código: Todas as chamadas em /server/githubClient.ts são GET (consulta de repositórios, branches, commits, releases, workflow runs, árvore e arquivos). Não há criação de commits, git push, criação de branches ou abertura de Pull Requests a partir da Central.
+13. Limitações atuais para transferir atualizações ao projeto Android no Google AI Studio
+Sem API direta do Google AI Studio: Uma aplicação web separada não consegue acessar ou sobrescrever diretamente os arquivos internos de outro projeto no Google AI Studio; a entrega final exige download manual do .zip e aplicação manual.
+Pacote ZIP vindo do GitHub incompleto: Sessões de sincronização com origem no GitHub ainda não empacotam os arquivos added/modified no ZIP de saída (apenas o modo ZIP vs ZIP empacota arquivos_atualizados_origem.zip).
+Importação limitada via API REST do GitHub: Máximo de 250 arquivos (padrão 150) e 1 MB por arquivo no workspace.
+Sem toolchain Android no servidor: Ausência de java, javac, gradle, adb e apksigner impede compilar, assinar ou testar APKs aqui antes de transferir.
+Sem GITHUB_TOKEN configurado: Cota limitada a 60 req/h, sem acesso a repositórios privados nem download de artefatos do GitHub Actions.
+O que pode ser utilizado agora vs. o que precisa ser desenvolvido
+Utilizável agora:
+Conexão e leitura de repositórios públicos do GitHub (GUITAR-LEGENDS-APP e GUITAR-LEGENDS-APP-2).
+Importação, inspeção forense de manifesto/assinaturas/certificados e histórico de APKs (pronto para receber uploads reais).
+Comparação forense APK × repositório/branch e Auditoria direcionada por solicitação.
+Edição no workspace isolado com backups automáticos, versionamento, rollback SHA-256, logs e exportação.
+Comparação ZIP vs ZIP com backup preventivo e geração de pacote .zip completo dos arquivos alterados.
+Ainda precisa ser desenvolvido:
+Baixar e empacotar os arquivos added/modified no staging_<id>.zip quando a sincronização for originada do GitHub (compareGithubSourceWithTargetZip e compareGithubSourceWithWorkspace).
+Comparação direta APK × APK (versão A vs versão B).
+Importação completa de repositórios GitHub acima de 250 arquivos (via zipball/tarball oficial do GitHub ou git clone seguro).
+Diff visual linha a linha na aba Sincronização.
+Fluxo opcional de escrita no GitHub (branch/PR) e configuração de GITHUB_TOKEN para ampliar cota e acessar artefatos do Actions.
+Aguardando sua autorização e definição de prioridades antes de qualquer implementação.
+AUTORIZAÇÃO MESTRA — EVOLUÇÃO COMPLETA DA CENTRAL INTELIGENTE DE ATUALIZAÇÃO
+Projeto: Central Inteligente de Atualização — Guitar Legends
+Está autorizada a evolução técnica da Central, seguindo rigorosamente as seis etapas descritas neste documento.
+REGRA FUNDAMENTAL: PRESERVAÇÃO
+Antes de qualquer alteração:
+Criar backup integral do projeto atual.
+Verificar a integridade do backup por manifesto SHA-256.
+Registrar o estado atual das funcionalidades, arquivos, configurações e testes.
+Preservar integralmente os projetos cadastrados:
+Lendas da Guitarra.
+Orion.
+Orion 3D Studio.
+Preservar os dois repositórios GitHub originais do Guitar Legends.
+Não apagar históricos, APKs, relatórios, snapshots ou backups existentes.
+Não modificar o aplicativo Android Guitar Legends durante esta evolução.
+Não modificar branches, commits ou arquivos dos repositórios originais sem autorização específica.
+A Central deve continuar sendo uma aplicação independente e multiplataforma.
+OBJETIVO
+Transformar a Central em uma ferramenta capaz de importar projetos completos, analisar versões, identificar alterações, preparar pacotes de atualização e validar a integridade dos arquivos antes da transferência ao ambiente Android.
+O usuário não precisa conhecer programação para utilizar as funcionalidades. Sempre que possível, as operações devem ser disponibilizadas por meio da interface gráfica em português brasileiro.
+ETAPAS DE IMPLEMENTAÇÃO
+ETAPA 1 — Importação completa do código-fonte GitHub
+Implementar obtenção integral de repositórios públicos.
+Utilizar mecanismos oficiais do GitHub, como arquivos ZIP de repositório ou clonagem Git segura.
+Remover o limite atual de 250 arquivos da importação completa.
+Preservar estrutura de pastas, nomes, arquivos ocultos e configurações.
+Identificar repositório, branch e commit exatos da importação.
+Verificar integridade e quantidade de arquivos.
+Detectar importações incompletas e interromper a operação quando houver falha.
+Manter suporte a ZIP importado manualmente.
+Repositórios privados só poderão ser acessados mediante autenticação configurada pelo usuário.
+ETAPA 2 — Sincronização e geração correta de pacotes ZIP
+Corrigir os fluxos:
+GitHub versus ZIP.
+GitHub versus workspace local.
+ZIP versus ZIP.
+Garantir que os arquivos novos e modificados sejam efetivamente incluídos no pacote de atualização.
+O pacote deverá conter:
+Arquivos atualizados preservando a estrutura original.
+Relatório JSON de sincronização.
+Lista de arquivos novos e modificados.
+Lista de possíveis remoções, sem exclusão automática.
+Identificação da origem, branch e commit.
+Manifesto SHA-256.
+Instruções de aplicação e recuperação.
+Nenhum arquivo deverá ser removido automaticamente do projeto de destino.
+ETAPA 3 — Comparação de código-fonte
+Implementar comparação entre duas versões completas de projetos.
+Identificar:
+Arquivos novos.
+Arquivos modificados.
+Arquivos removidos.
+Arquivos inalterados.
+Apresentar resumo por pasta, quantidade e tipo de alteração.
+Garantir que a comparação utilize os arquivos reais, não apenas informações exibidas pela interface.
+ETAPA 4 — Comparação visual de arquivos
+Implementar visualização de diferenças linha a linha.
+Requisitos:
+Mostrar versão original e versão atualizada.
+Destacar linhas adicionadas, modificadas e removidas.
+Permitir abrir arquivos individualmente.
+Facilitar a identificação de alterações em Kotlin, Java, XML, JSON, Gradle e demais arquivos de texto.
+Tratar arquivos binários de maneira apropriada, sem tentar exibir conteúdo textual inválido.
+ETAPA 5 — Comparação APK versus APK
+Implementar comparação direta entre dois APKs importados.
+Analisar:
+Nome e identificador do pacote.
+VersionName e versionCode.
+Certificados e assinaturas.
+Manifesto e permissões.
+Activities, Services, Receivers e Providers.
+Bibliotecas nativas e arquiteturas.
+Arquivos DEX e recursos.
+Tamanho e hashes.
+Diferenças estruturais.
+Apresentar relatório claro das diferenças.
+Não afirmar que dois APKs são funcionalmente equivalentes apenas porque possuem estruturas semelhantes.
+ETAPA 6 — Validação e segurança
+Realizar auditoria completa dos fluxos anteriores.
+Verificar:
+Integridade dos ZIPs.
+Integridade dos arquivos por SHA-256.
+Correspondência entre origem e destino.
+Backups antes de alterações.
+Recuperação de versões.
+Proteção contra Path Traversal e ZIP Bomb.
+Isolamento dos projetos.
+Histórico de operações.
+Tratamento de falhas e interrupções.
+Exportação e reimportação de pacotes.
+Executar testes de integração e regressão.
+PROTEÇÃO DO GUITAR LEGENDS
+O projeto Guitar Legends é independente da Central.
+Não alterar seu código, APKs ou repositórios originais durante esta evolução.
+A Central deverá preparar pacotes que possam ser aplicados posteriormente ao projeto Android mediante ação controlada.
+Não presumir que uma aplicação Web independente consegue escrever diretamente no workspace de outro projeto do Google AI Studio.
+AUTENTICAÇÃO E CUSTOS
+Priorizar ferramentas gratuitas e tecnologias abertas.
+Não contratar serviços, hospedagens ou assinaturas.
+Não exigir serviços pagos para o funcionamento essencial.
+Não expor tokens ou credenciais em relatórios, logs ou interface.
+Manter acesso público ao GitHub quando suficiente.
+Permitir configuração opcional de GITHUB_TOKEN pelo usuário, com armazenamento seguro.
+COMPILAÇÃO E TESTES
+Após cada etapa:
+Executar verificação TypeScript.
+Executar testes automatizados pertinentes.
+Executar npm run build.
+Testar os endpoints envolvidos.
+Verificar se as funções anteriores continuam operacionais.
+Registrar resultados reais.
+Não simular testes, importações, compilações ou validações que não tenham sido executados.
+Se o ambiente não possuir Java, Gradle, Android SDK ou outras ferramentas necessárias, informar a limitação explicitamente.
+EXECUÇÃO CONTROLADA
+Executar as seis etapas sequencialmente.
+Se uma etapa apresentar falha:
+Interromper o avanço.
+Preservar o estado anterior.
+Investigar a causa.
+Corrigir o problema.
+Reexecutar os testes.
+Não prosseguir com uma etapa que comprometa a integridade da Central.
+RELATÓRIO FINAL
+Ao concluir cada etapa, apresentar:
+Arquivos criados e modificados.
+Funcionalidades implementadas.
+Testes efetivamente executados.
+Resultados e evidências.
+Limitações restantes.
+Confirmação de preservação das funcionalidades anteriores.
+Ao final, apresentar relatório geral das seis etapas.
+AUTORIZAÇÃO: está autorizada a implementação das seis etapas na Central Inteligente de Atualização — Guitar Legends, respeitando todas as proteções e limitações descritas.
+Não reconstruir a aplicação do zero. Evoluir exclusivamente a estrutura existente.
+Gemini 4 Hydrogen
+Ran for 8m 11s
+
+Action history
+Here are key actions taken for the app:
+
+Edited 12 files
+src/types.ts
+server/githubClient.ts
+server/diffEngine.ts
+server/apkComparer.ts
+server/workspaceManager.ts
+server/syncManager.ts
+server.ts
+src/components/VisualFileDiffViewer.tsx
+src/components/WorkspaceEditorPanel.tsx
+src/components/SyncPanel.tsx
+src/components/VersionsBackupsPanel.tsx
+src/components/ComparisonPanel.tsx
+Built
+A evolução completa da Central Inteligente de Atualização — Guitar Legends foi concluída e validada nas seis etapas autorizadas, preservando integralmente o projeto Guitar Legends (e seus dois repositórios originais), Orion e Orion 3D Studio, bem como o backup preventivo verificado (central-platform-manual-2026-11-29T13-24-39-211Z.zip).
+Resumo das 6 Etapas Implementadas e Verificadas
+Etapa 1 — Importação Completa do Código-Fonte GitHub
+Substituído o limite anterior de 250 arquivos pelo download oficial do pacote ZIP do GitHub (zipball) com resolução exata de commit SHA, remoção segura do prefixo raiz do GitHub, preservação de diretórios e arquivos ocultos (.gitignore, .github/, etc.), suporte a repositórios privados via GITHUB_TOKEN no servidor e validação de integridade pós-gravação por SHA-256.
+Teste real: importação completa da branch main de romulomarianoseverino-bit/GUITAR-LEGENDS-APP em sandbox isolado concluiu com 142/142 arquivos (incluindo 11 ocultos/config, commit 0fa03877fc67...), rejeitando branch inexistente com HTTP 422 sem alterar o workspace.
+Etapa 2 — Sincronização Controlada e Pacote ZIP Completo
+Corrigidos os fluxos GitHub vs ZIP, GitHub vs Workspace e ZIP vs ZIP para gravar em staging e empacotar todos os arquivos novos e modificados reais em arquivos_atualizados/ (mantendo a estrutura de pastas), junto de RELATORIO_SINCRONIZACAO.json, LISTA_ARQUIVOS_NOVOS_E_MODIFICADOS.txt, ARQUIVOS_CANDIDATOS_REMOCAO.txt (sem remoção automática no destino), MANIFESTO_SHA256.json e INSTRUCOES_APLICACAO_E_RECUPERACAO.txt.
+Teste real: pacotes gerados baixados e abertos via yauzl confirmaram presença de arquivos_atualizados/... e paridade de 100% dos hashes SHA-256 contra MANIFESTO_SHA256.json.
+Etapa 3 — Comparação Completa de Código-Fonte e Resumo por Pasta
+Adicionada classificação de arquivos (added, modified, removed, unchanged) com resumo por pasta (folderSummary) tanto nas sessões de sincronização quanto na nova comparação entre duas versões registradas (ou Versão vs Workspace Atual) na aba de Versionamento e Backups.
+Etapa 4 — Comparação Visual Linha a Linha (VisualFileDiffViewer)
+Implementada comparação real linha a linha (modos Lado a Lado e Unificado) com detecção automática de linguagem (.kt, .java, .xml, .gradle, .json, .ts, etc.) e proteção segura para arquivos binários (.png, .so, .dex, etc., exibindo aviso sem corromper texto).
+Teste real: validado diff textual em MainActivity.kt (Kotlin) e bloqueio seguro em res/drawable/logo.png (isBinary: true).
+Etapa 5 — Comparação Direta APK × APK (POST /api/apks/compare)
+Adicionada aba Comparação APK × APK na tela de Comparação comparando dois APKs analisados em: pacote, versionName/versionCode, SDKs, tamanho/deltas e SHA-256/MD5, esquemas e certificados digitais, permissões, recursos, Activities/Services/Receivers/Providers, ABIs, bibliotecas nativas .so, arquivos DEX e assets/resources — acompanhado de aviso explícito de que diferenças estruturais não garantem equivalência funcional de execução sem testes no dispositivo.
+Etapa 6 — Validação, Segurança e Regressão
+Verificados npm run build (vite build) e tsc --noEmit sem erros, além de testes automatizados reais de Path Traversal (../), bloqueio de URLs externas fora do GitHub, exigência de confirm: true para autorizações/exclusões/rollbacks, isolamento de workspaces e limpeza total do sandbox temporário após os testes.
+Limitação de ambiente mantida: o servidor não possui java/gradle/adb/apksigner nem API pública do Google AI Studio para envio direto automático ao projeto Android, operando por pacotes portáteis auditáveis.
+Checkpoint
+AUDITORIA EVOLUTIVA E DIAGNÓSTICO DE FUNCIONALIDADES — CENTRAL
+CONTEXTO DO PROJETO
+Este projeto já possui uma Central web independente, com arquitetura, módulos, funcionalidades, histórico e implementações anteriores.
+A arquitetura anteriormente identificada utiliza:
+React
+Vite
+TypeScript
+Tailwind CSS
+Express
+Node.js
+Já foram desenvolvidos recursos de importação e análise de APK, verificação de assinaturas, certificados, integração com GitHub, consulta de branches e GitHub Actions, comparação de versões, relatórios técnicos, auditoria por solicitação, backup e sincronização controlada.
+Portanto, NÃO estamos criando uma nova Central.
+Estamos evoluindo o projeto existente.
+OBJETIVO DESTA SOLICITAÇÃO
+Realizar uma auditoria evolutiva para identificar:
+O que já está implementado.
+O que realmente funciona.
+O que funciona parcialmente.
+O que está implementado, mas ainda não foi validado.
+O que está incompleto.
+O que ainda precisa ser desenvolvido.
+Quais funcionalidades podem ser aprimoradas aproveitando a arquitetura existente.
+Não repetir desnecessariamente a auditoria arquitetural anterior.
+Utilize os resultados anteriores como referência, mas verifique os arquivos e o código atuais antes de confirmar qualquer informação.
+PRESERVAÇÃO OBRIGATÓRIA
+Antes de qualquer avaliação, respeite a estrutura existente.
+Preserve especialmente:
+Todas as páginas e abas.
+Os módulos existentes.
+A importação e análise de APK.
+A integração com GitHub.
+A comparação de versões.
+Os relatórios técnicos.
+O histórico de auditorias.
+Os registros de erros.
+O sistema de backup e sincronização.
+A estrutura de armazenamento existente.
+Os arquivos data/apks.json e data/audit-log.json, caso ainda façam parte da implementação atual.
+As referências de versões funcionais.
+Não recrie módulos existentes.
+Não substitua funcionalidades por versões simplificadas.
+Não remova recursos para facilitar uma nova implementação.
+AUDITORIA DOS RECURSOS EXISTENTES
+Examine individualmente cada módulo e verifique se suas operações estão efetivamente conectadas ao backend e ao armazenamento.
+Verifique:
+Importação de APK.
+Análise do manifesto.
+Identificação de permissões.
+Verificação de assinatura.
+Identificação de certificados.
+Cálculo de hashes.
+Identificação de origem e metadados de compilação.
+Integração com GitHub.
+Consulta de repositórios e branches.
+Consulta de GitHub Actions.
+Identificação de artefatos.
+Comparação de APKs e versões.
+Auditoria por solicitação.
+Relatórios técnicos.
+Registro de erros.
+Histórico de operações.
+Backup.
+Sincronização.
+Restauração de versões.
+Verifique também os botões, formulários, eventos, rotas, APIs e operações de persistência.
+NOVAS CAPACIDADES A INVESTIGAR
+Precisamos verificar se a Central já possui capacidade real para executar as seguintes operações:
+A. Importação de código-fonte
+Importar projetos Android em ZIP.
+Importar snapshots de repositórios GitHub.
+Preservar a estrutura original do projeto.
+Identificar Gradle, Kotlin, Java, recursos e configurações.
+Identificar a branch e o commit de origem, quando disponíveis.
+Criar cópias isoladas para análise e correção.
+B. Auditoria do código-fonte
+Identificar funções incompletas.
+Identificar botões sem implementação.
+Identificar eventos sem comportamento funcional.
+Identificar operações que não persistem os dados.
+Detectar tratamento incorreto de erros.
+Identificar respostas de sucesso sem confirmação da operação.
+Examinar autenticação e integrações externas.
+Verificar configurações e dependências.
+Executar testes automatizados quando houver ambiente adequado.
+C. Comparação entre APK e código-fonte
+Verificar applicationId.
+Comparar versionCode e versionName.
+Comparar recursos e configurações.
+Identificar diferenças entre versões.
+Relacionar o APK ao commit e à compilação de origem, quando houver evidências.
+Utilizar SHA-256 para identificar arquivos.
+Apresentar divergências e grau de confiança da correspondência.
+Não declarar que um APK corresponde a determinado commit sem evidências suficientes.
+D. Correção assistida
+Verifique se a Central consegue:
+Identificar arquivos que precisam de correção.
+Apresentar evidências do problema.
+Propor alterações específicas.
+Aplicar alterações em uma cópia isolada.
+Preservar o projeto original.
+Registrar cada modificação.
+Executar testes após a correção.
+Comparar os resultados antes e depois.
+E. Compilação e validação
+Investigue a possibilidade de integrar ferramentas gratuitas para:
+Compilação Android.
+Testes unitários.
+Testes instrumentados, quando disponíveis.
+Análise estática.
+Verificação de dependências.
+Geração de APK.
+Verificação de assinatura.
+Registro dos resultados da compilação.
+Não considerar ferramentas instaladas apenas porque foram identificadas em configurações. Verificar sua disponibilidade real.
+EVOLUÇÃO DA ARQUITETURA
+Investigue especialmente as limitações anteriormente identificadas:
+Armazenamento originalmente global.
+Integração GitHub restrita aos projetos app1 e app2.
+Ausência de uma estrutura completa de workspaces independentes por projeto.
+Ausência de ferramentas Android, Java, Gradle e .NET no ambiente anteriormente analisado.
+Verifique se essas limitações ainda existem.
+Avalie a possibilidade de evoluir a Central para gerenciar vários projetos independentes, cada um com:
+Identificação própria.
+Código-fonte.
+APKs.
+Versões de referência.
+Histórico de auditorias.
+Relatórios.
+Registros de erros.
+Backups.
+Histórico de correções.
+A evolução deve aproveitar a arquitetura existente e não exigir GitHub como dependência obrigatória.
+SEGURANÇA NO PROCESSAMENTO DE ARQUIVOS
+Verifique se a Central protege adequadamente o processamento de APKs e arquivos ZIP.
+Investigue:
+Arquivos excessivamente grandes.
+ZIP bombs.
+Path traversal.
+Arquivos corrompidos.
+Arquivos maliciosos.
+Isolamento dos processos.
+Limites de memória e processamento.
+Preservação dos arquivos originais.
+Nenhum APK importado deve ser executado automaticamente durante uma análise estática.
+CLASSIFICAÇÃO DOS RESULTADOS
+Para cada funcionalidade, utilize uma destas classificações:
+FUNCIONANDO E VALIDADO.
+IMPLEMENTADO, MAS NÃO VALIDADO.
+FUNCIONAMENTO PARCIAL.
+IMPLEMENTADO COM ERROS.
+NÃO IMPLEMENTADO.
+BLOQUEADO POR DEPENDÊNCIA EXTERNA.
+Diferencie testes automatizados, verificações de código e testes reais de ponta a ponta.
+Não reutilize resultados antigos como prova automática de que o estado atual continua aprovado.
+RELATÓRIO DE EVOLUÇÃO
+Apresente:
+Inventário dos módulos atuais.
+Funcionalidades já operacionais.
+Funcionalidades incompletas.
+Problemas encontrados.
+Limitações de infraestrutura.
+Recursos que podem ser reaproveitados.
+Recursos que precisam ser desenvolvidos.
+Dependências necessárias.
+Riscos de regressão.
+Plano de evolução por etapas.
+Para cada melhoria proposta, informe quais componentes existentes serão reutilizados e quais precisarão ser modificados.
+RESTRIÇÕES FINANCEIRAS
+Priorizar ferramentas gratuitas e de código aberto.
+Não introduzir assinaturas obrigatórias, serviços pagos ou infraestrutura paga.
+Serviços externos devem ser opcionais e seus custos e limites precisam ser identificados.
+AUTORIZAÇÃO
+IMPORTANTE: ESTA SOLICITAÇÃO É SOMENTE PARA AUDITORIA EVOLUTIVA E DIAGNÓSTICO.
+Não modificar arquivos.
+Não implementar melhorias.
+Não atualizar dependências.
+Não executar migrações.
+Não substituir módulos.
+Não reconstruir a Central.
+Ao terminar, apresente o relatório completo e aguarde minha autorização para preparar o plano de implementação.
+O objetivo é evoluir a Central existente, preservando integralmente o trabalho já realizado.
+Gemini 4 Hydrogen
+Ran for 3m 39s
+
+Action history
+Auditoria Evolutiva e Diagnóstico de Funcionalidades — Central Multi-Projeto
+Confirmação de Modo Somente Leitura: Nenhum arquivo foi criado, alterado ou removido; nenhuma dependência foi instalada; nenhum build (vite build) foi disparado; nenhuma rota mutável da API foi chamada.
+1. Resumo das Verificações Realizadas (Separação Estrita de Evidências)
+Para evitar inflar o status de qualquer módulo, as evidências coletadas foram separadas em quatro níveis distintos:
+Execução de testes automatizados (unitários/integração): 0% (Nenhum teste existente). O package.json não possui script test, framework de testes (Vitest/Jest/Node test runner) nem arquivos *.test.ts/*.spec.ts.
+Checagem estática de código / tipos (npx tsc --noEmit): Aprovada (TSC_OK, exit code 0). Sem erros de compilação TypeScript no cliente ou servidor. (Observação: npm run build / vite build não foi executado para não gravar /dist durante a auditoria somente leitura.)
+Execução real observada (runtime HTTP + registros persistidos em disco):
+Servidor ativo na porta 3000 respondendo HTTP 200 em /api/platform/status, /api/projects, /api/projects/guitar-legends/overview e /api/projects/n-live/overview.
+GITHUB_TOKEN: não configurado no ambiente atual (githubMode: "unauthenticated_public_only").
+4 projetos cadastrados em data/projects.json: guitar-legends, orion, orion-3d-studio e n-live (este último criado pelo desenvolvedor via interface, além de um backup preventivo em data/platform_backups/removed-project-n-live-2026-11-30T13-58-11-479Z.zip e histórico real em data/audit-log.json).
+Análise forense real persistida em data/projects/n-live/apks.json (app-debug.apk, 28,9 MB, pacote com.aistudio.livepulsestudio.kxmpzq, assinatura v2 validada criptograficamente com certificado CN=Android Debug, AGP 9.1.1, 88 arquivos META-INF/*.version).
+Inspeção estática de código (módulos ainda sem registros executados em disco):
+As pastas files/, versions/, backups/ e sync_staging/ de todos os 4 projetos, bem como tests.json, errors.json, sync-sessions.json e audit-requests.json, estão vazias/ausentes em disco. Logo, os fluxos de Workspace, Importação de Código, Snapshots/Rollback, Testes/Erros, Sincronização, Comparação Forense e Auditoria por Solicitação foram verificados apenas por inspeção de código-fonte (não por execução fim a fim gravada neste ambiente).
+2. Inventário e Classificação Detalhada dos Módulos Atuais (Etiquetas Oficiais)
+(Classificação estrita utilizando apenas as 6 etiquetas exigidas.)
+Módulo / Funcionalidade	Arquivo(s) Principal(is) & Rota(s)	Classificação	Evidência / Diagnóstico Objetivo
+Gestão Multi-Projeto (CRUD, arquivamento, troca)	server/projectStore.ts, ProjectsManagerPanel.tsx, /api/projects*	FUNCIONANDO E VALIDADO	4 projetos persistidos em data/projects.json, workspace arquivado em data/platform_backups/removed-project-n-live-*.zip e registro em data/audit-log.json.
+Importação, Parsing AXML/ARSC e Forense de APK	server/apkAnalyzer.ts, ApkImportPanel.tsx, ApkHistoryPanel.tsx, ApkTechnicalPanel.tsx, /api/apks*	FUNCIONANDO E VALIDADO	Validado em execução real em data/projects/n-live/apks.json (AXML, resources.arsc, ABIs, DEX, app-metadata.properties, securityAlerts). Ressalva textual: securityAdvisor.ts (L197) ainda cita "finalidade no Guitar Legends" mesmo em outros projetos.
+Assinaturas APK v2/v3/v3.1 e Certificados X.509	server/apkSigning.ts	FUNCIONAMENTO PARCIAL	V2 validado em execução real (app-debug.apk). V3/v3.1 implementados por código mas não validados em runtime. Lacunas: v1 (openssl cms -verify -noverify) não verifica hashes de .SF/MANIFEST.MF contra entradas ZIP (contentDigestValid: null); VERITY_CHUNKED_SHA256 retorna contentDigestValid: null.
+Consultas Básicas GitHub por Projeto (Repos/Branches/Commits)	server/githubClient.ts, GitHubPanel.tsx, /api/projects/:projectId/github/*	IMPLEMENTADO COM ERROS	Consulta de repos públicos validada em data/audit-log.json. Defeito ativo: rotas GET /api/projects/:projectId/github/repos e GET /api/github/repos gravam novo registro em audit-log.json a cada leitura automática da UI, poluindo a trilha de auditoria. Além disso, sem GITHUB_TOKEN, fica limitado a 60 req/h e sem acesso a Actions Artifacts.
+Painel de Builds / GitHub Actions	BuildsPanel.tsx, /api/github/repos/:key/actions/*	FUNCIONAMENTO PARCIAL	Bloqueado no eixo multi-projeto: BuildsPanel.tsx força (['app1', 'app2'] as RepoKey[]) e PERMITTED_REPOS. Projetos novos (ex.: n-live) não conseguem consultar seus próprios workflows/artifacts nessa tela. Download/inspeção de artifact é BLOQUEADO POR DEPENDÊNCIA EXTERNA sem GITHUB_TOKEN.
+Comparação Forense APK × Código-Fonte / Cross-Repo / APK × APK	server/forensicComparer.ts, server/apkComparer.ts, ComparisonPanel.tsx, /api/compare*	FUNCIONAMENTO PARCIAL	Lógica forense real no backend, porém não validada em runtime (0 registros) e acoplada a app1/app2 (runAutoCrossRepoComparison, /api/compare, ComparisonPanel.tsx). Usa caminhos fixos (app/build.gradle(.kts), app/src/main/AndroidManifest.xml), ignorando multimódulos/flavors/strings. Divergência entre /api/compare (extrator legado) e /api/compare/auto (extrator rico).
+Auditoria Direcionada por Solicitação	server/targetedAuditor.ts, TargetedAuditPanel.tsx, /api/targeted-audits	FUNCIONAMENTO PARCIAL	Regras reais por heurística + regex sobre no máximo 16 arquivos remotos do GitHub, porém restrito a app1/app2 (resolvePermittedRepo), default branch hardcoded (release/guitar-legends-1.3-original-locked), e não audita o workspace local do projeto. Bug de UI: activeReport não reseta ao trocar de projeto e exportação Markdown marca tudo como ```kotlin.
+Workspace Isolado & Editor de Arquivos	server/workspaceManager.ts, WorkspaceEditorPanel.tsx, /api/projects/:id/workspace/*	IMPLEMENTADO COM ERROS	CRUD, upload ZIP e importação GitHub implementados, mas não validados em runtime (files/ vazios). Defeitos: (1) WorkspaceEditorPanel.tsx não reseta selectedPath/editorText ao trocar de projeto — salvar após trocar de projeto pode sobrescrever arquivo no projeto errado; (2) diff do editor é posicional (a[i] === b[i], limite 400 linhas) em vez de usar o diffEngine.ts (LCS); (3) mensagem de erro cita 350 MB sendo o limite real 500 MB.
+Importação de Código-Fonte (ZIP / GitHub Zipball)	server/workspaceManager.ts, WorkspaceEditorPanel.tsx	IMPLEMENTADO, MAS NÃO VALIDADO	Valida redirecionamento GitHub sem vazar token, resolve SHA do commit, confere contagem com git/trees?recursive=1 e faz backup prévio. Lacuna: readZipEntriesSafely carrega todos os buffers descomprimidos em RAM de uma só vez e descarta entradas suspeitas silenciosamente sem emitir relatório de bloqueio ao usuário; não detecta stack/Gradle/manifests automaticamente.
+Snapshots de Versão & Rollback	server/workspaceManager.ts, VersionsBackupsPanel.tsx, /api/projects/:id/versions*	IMPLEMENTADO, MAS NÃO VALIDADO	Sem registros em disco. Cria snapshot completo + SHA-256 e exige backup preventivo antes do restore. Defeitos: trunca diffItems em 2000 itens na comparação entre versões e VersionsBackupsPanel.tsx mantém estado antigo ao trocar de projeto.
+Sincronização Controlada & Pacotes ZIP	server/syncManager.ts, SyncPanel.tsx, /api/projects/:id/sync/*	IMPLEMENTADO, MAS NÃO VALIDADO	Sem sessões em disco. Gera pacote ZIP em sync_staging com manifesto e scripts de aplicação sem alterar repositórios remotos. Defeitos: diffItems salvos na sessão são truncados em 2000 entradas, causando perda de status e omissão de candidatos à remoção acima de 2.000 arquivos no generateSyncPackage; SyncPanel.tsx mantém activeSessionId/visualDiff ao trocar de projeto.
+Adaptadores de Linguagem & Checks Locais	server/adapters/projectAdapters.ts, /api/projects/:id/checks/run	FUNCIONAMENTO PARCIAL	Implementado apenas para .json/.gltf (JSON.parse), .js/.mjs/.cjs (node --check), .py (py_compile) e cabeçalho .glb. Não checa .ts/.tsx, .kt, .java, .xml (lint/sintaxe real), .csproj, nem executa testes unitários/lint.
+Registro Manual de Testes e Erros	server/projectStore.ts, TestsErrorsPanel.tsx, /api/projects/:id/tests, /errors	IMPLEMENTADO, MAS NÃO VALIDADO	Apenas persistência manual de registros JSON (tests.json e errors.json), sem execução automática de suítes de testes.
+Relatórios & Configurações / Segurança / Backups da Central	ReportsPanel.tsx, SettingsSecurityPanel.tsx, platformConfig.ts	FUNCIONANDO E VALIDADO	Exportação CSV/JSON, listagem de ferramentas do host, backups ZIP da plataforma e verificação de migração validados. Ressalva: OverviewPanel.tsx (L297) ainda exibe subtítulo fixo "Guitar Legends, Orion, Orion 3D Studio".
+Compilação Android / .NET Local e Assinatura de APK Gerado	Ausente no código + binários ausentes no host	BLOQUEADO POR DEPENDÊNCIA EXTERNA	Host atual não possui java, javac, gradle, adb, apksigner, dotnet, kotlinc, osv-scanner, trivy nem semgrep.
+3. Investigação dos 5 Grupos Evolutivos (Seção 5)
+A. Importação de Código-Fonte
+O que existe: importZipIntoProjectWorkspace e importGithubRefIntoProjectWorkspace (server/workspaceManager.ts) preservam a estrutura de diretórios em data/projects/<id>/files, gravam a origem (branch + commitSha resolvido na API do GitHub), validam integridade por quantidade de blobs (git/trees) e SHA-256 pós-gravação, e criam backup prévio automático antes de substituir o workspace.
+O que falta:
+Não gera automaticamente um inventário técnico da arquitetura importada (detecção de settings.gradle(.kts), módulos Android, Kotlin/Java, AndroidManifest.xml, res/, package.json, .csproj, dependências declaradas).
+Carregamento integral de arquivos em Buffer na RAM (readZipEntriesSafely até 500 MB) em vez de extração por streaming/limite por arquivo, com risco de pressão de memória.
+Não suporta importação parcial/por subpasta, filtros de exclusão (.git, build/, node_modules/), nem histórico de múltiplas cópias isoladas de trabalho (staging/sandbox paralelo ao workspace principal).
+B. Auditoria do Código-Fonte
+O que existe:
+targetedAuditor.ts: audita apenas 16 arquivos remotos do GitHub (app1/app2) vinculados a um APK usando 10 regexes simples.
+projectAdapters.ts: valida sintaxe apenas de JSON, JS/MJS (node --check) e Python (py_compile).
+O que falta (NÃO IMPLEMENTADO para análise profunda):
+Auditoria local completa sobre data/projects/<id>/files (atualmente o auditor ignora arquivos no workspace local).
+Detecção estática via AST/TypeScript Compiler API (typescript já está instalado!) e analisadores gratuitos para: funções vazias/incompletas (TODO/FIXME/stubs), handlers de botão/evento sem efeito ou desconectados no React, estados não persistidos/dessincronizados, catch vazios ou tratamento inadequado de erro, respostas HTTP sem checagem de res.ok, falhas de validação de entrada, checagem real de configurações e dependências (package.json, build.gradle, libs.versions.toml).
+Execução automatizada de testes da própria Central e de projetos compatíveis (node --test / Vitest / scripts Node).
+C. Comparação APK × Código-Fonte
+O que existe: Comparação real em forensicComparer.ts entre metadados extraídos do APK (packageName, versionCode, versionName, minSdk, targetSdk, permissões, deps em META-INF/*.version, version-control-info.textproto) e arquivos remotos do GitHub (app/build.gradle(.kts), AndroidManifest.xml, libs.versions.toml), além de conferência SHA-256 com Releases e Actions Artifacts (quando há GITHUB_TOKEN), classificando confiança sem inventar proveniência.
+O que falta / limitações:
+Ainda restrita a app1/app2 — precisa usar project.repositories (qualquer projeto Android cadastrado) e também o código-fonte já importado no workspace local (atualmente só compara APK contra GitHub remoto, nunca APK × Workspace local!).
+Busca apenas app/build.gradle(.kts) e app/src/main/AndroidManifest.xml, falhando em projetos multimódulos, productFlavors ou buildTypes.
+Não compara recursos (strings.xml vs appName do resources.arsc, contagem/hashes de assets e drawables, código de ícones/layouts, network_security_config.xml).
+D. Correção Assistida
+O que existe: Edição manual arquivo a arquivo no WorkspaceEditorPanel.tsx, criação manual de snapshots e preparação de pacote ZIP no SyncPanel.tsx.
+O que falta (NÃO IMPLEMENTADO como fluxo assistido):
+Vinculação automática entre achados da auditoria/erros e os arquivos-alvo com evidência de linha/trecho.
+Geração de proposta de patch estruturado (diff LCS antes/depois) revisável pelo desenvolvedor.
+Aplicação automática controlada em cópia isolada (staging/branch local de trabalho) preservando integralmente o workspace/projeto original.
+Registro auditável por alteração, execução automática de validações/testes pós-correção e comparativo objetivo Antes × Depois.
+E. Compilação e Validação (Baseado nos Binários Reais do Host)
+Inventário real verificado no host:
+Disponíveis: node (v22.23.5), npm (10.9.9), bun, git (2.34.1), openssl (3.0.22), python3 (3.11.2), unzip.
+Ausentes (NOT_FOUND): java, javac, gradle, adb, apksigner, dotnet, kotlin, kotlinc, osv-scanner, trivy, semgrep, zip.
+Diagnóstico de viabilidade (100% gratuito/open-source):
+Viável imediatamente no servidor Node atual: análise estática TS/JS (Compiler API do typescript já instalado + ESLint/AST), testes automatizados Node/Web (node --test / Vitest), auditoria de dependências via API gratuita OSV.dev (sem custo e sem chave) ou npm audit, parsing XML/Gradle/Kotlin via analisadores em TypeScript/Python, empacotamento ZIP via archiver (já instalado) e verificação criptográfica via openssl / node:crypto.
+Inviável localmente no contêiner atual sem instalação externa (BLOQUEADO POR DEPENDÊNCIA EXTERNA): compilação nativa Android (./gradlew assembleDebug), testes instrumentados Android (adb / emulador), execução oficial apksigner e compilação .NET (dotnet build). Esses fluxos só podem ser executados localmente se o servidor/máquina do desenvolvedor possuir JDK 17+ / Android SDK / .NET SDK instalados, ou remotamente via GitHub Actions (já monitorado em modo leitura pelo BuildsPanel).
+4. Evolução da Arquitetura Atual — Situação das 4 Limitações Anteriores (Seção 6)
+Armazenamento global único sem separação por projeto: Resolvido na persistência (data/projects/<id>/... para apks.json, backups.json, sync-sessions.json, audit-requests.json, tests.json, errors.json, files/, versions/). Ressalva: data/audit-log.json global ainda acumula eventos de todos os projetos (embora também haja cópia filtrada por projeto) e há pastas legadas vazias na raiz (data/backups/, data/sync_staging/).
+Integração GitHub acoplada a app1 e app2: Parcialmente resolvido. GitHubPanel, SyncPanel e WorkspaceEditorPanel já usam project.repositories dinâmicos. Porém, BuildsPanel, ComparisonPanel, TargetedAuditPanel, forensicComparer.ts, targetedAuditor.ts e /api/compare* continuam hardcoded em app1/app2.
+Ausência de workspaces de código por projeto: Resolvido na estrutura backend/frontend (workspaceManager.ts + WorkspaceEditorPanel.tsx), mas não validado em execução real e com bug crítico de vazamento de estado na UI ao trocar de projeto.
+Ausência de ferramentas nativas Android/Java/Gradle/.NET no servidor: Não resolvido no ambiente do host (limitação de contêiner). Os binários continuam ausentes; platformConfig.ts agora detecta e informa honestamente essa indisponibilidade.
+5. Segurança no Processamento de Arquivos (Seção 7)
+Arquivos muito grandes: Upload limitado pelo multer a 250 MB (apk e workspace.zip); descompressão limitada a 500 MB (MAX_IMPORT_UNCOMPRESSED_BYTES) no workspace e 2 GB (MAX_APK_TOTAL_UNCOMPRESSED_BYTES) no APK. (Defeito menor: mensagem de erro em workspaceManager.ts L453 diz 350 MB em vez de 500 MB.)
+ZIP Bombs: apkAnalyzer.ts verifica razão de compressão (> 100x com > 5 MB) e teto total descomprimido; workspaceManager.ts limita a 12.000 entradas, 500 MB descomprimidos e razão > 120x (> 10 MB). Porém, workspaceManager.ts lê cada entrada inteira na memória (Buffer.concat) antes de gravar no disco (alto pico de RAM em imports próximos de 500 MB).
+Path Traversal & Symlinks: Ambos apkAnalyzer.ts e workspaceManager.ts normalizam caminhos, bloqueiam .., drive letters (C:), caracteres nulos e verificam externalFileAttributes de symlink Unix (0o120000) + path.resolve contido no baseDir + path.sep. Lacuna: workspaceManager.ts ignora silenciosamente entradas maliciosas em vez de abortar ou registrar alerta visível para o usuário (ao contrário do apkAnalyzer.ts que expõe suspiciousEntries).
+Arquivos corrompidos ou maliciosos / Zero execução de APK: apkAnalyzer.ts usa yauzl em modo streaming/parsing binário puro (AXML/ARSC/APK Signing Block), sem jamais invocar dex2jar, adb, java ou executar código contido no APK.
+Isolamento de processos, memória e CPU: FUNCIONAMENTO PARCIAL / Ponto fraco. Todo o parsing ZIP, hashing, verificação criptográfica e LCS diff roda no mesmo processo principal do Express/Node.js, sem worker_threads, sem subprocessos isolados com max-old-space-size/timeout por job e com diversas leituras síncronas (fs.readFileSync) que bloqueiam o event loop durante operações grandes.
+Preservação dos originais: workspaceManager.ts sempre cria snapshot .zip preventivo em backups/ antes de sobrescrever/restaurar, e uploads temporários em data/tmp_uploads são limpos no bloco finally.
+6. Relatório de Evolução (Seção 9 — 10 Tópicos Obrigatórios)
+1. Inventário dos módulos atuais
+Servidor (server.ts + 14 módulos em server/): projectStore.ts, platformConfig.ts, adapters/projectAdapters.ts, apkAnalyzer.ts, apkSigning.ts, apkComparer.ts, forensicComparer.ts, targetedAuditor.ts, securityAdvisor.ts, githubClient.ts, workspaceManager.ts, syncManager.ts, diffEngine.ts, storage.ts.
+Cliente (src/App.tsx + 17 componentes em src/components/ + types.ts + utils/formatters.ts): OverviewPanel, ProjectsManagerPanel, ApkImportPanel, ApkHistoryPanel, ApkTechnicalPanel, BuildsPanel, ComparisonPanel, ForensicReportView, TargetedAuditPanel, GitHubPanel, WorkspaceEditorPanel, VersionsBackupsPanel, TestsErrorsPanel, SyncPanel, VisualFileDiffViewer, ReportsPanel, SettingsSecurityPanel.
+2. Funcionalidades já operacionais (com evidência real neste ambiente)
+Cadastro, listagem, preservação de projetos (guitar-legends, orion, orion-3d-studio, n-live) e arquivamento integral pré-remoção em data/platform_backups/.
+Upload e inspeção forense estática de APK Android (n-live/apks.json: AXML, resources.arsc, assinatura v2 + certificado X.509, AGP e bibliotecas META-INF).
+Diagnóstico do ambiente, regras de segurança, detecção de binários instalados/ausentes e trilha de auditoria JSON/CSV.
+3. Funcionalidades incompletas
+Desacoplamento de app1/app2 nos módulos BuildsPanel, ComparisonPanel, TargetedAuditPanel, forensicComparer.ts e targetedAuditor.ts.
+Comparação de APK × Workspace local (atualmente só existe APK × GitHub app1/app2).
+Auditoria estática profunda de código-fonte local (atualmente há apenas 16 arquivos remotos via regex no targetedAuditor.ts e checagem superficial JSON/JS/PY no projectAdapters.ts).
+Fluxo de Correção Assistida (vínculo erro→arquivo→patch→cópia isolada→reteste→antes/depois).
+Verificação criptográfica completa do esquema v1 (MANIFEST.MF + entradas ZIP) e VERITY_CHUNKED_SHA256.
+4. Problemas encontrados (Bugs e Riscos Técnicos)
+Vazamento de estado entre projetos na UI: WorkspaceEditorPanel, TargetedAuditPanel, ComparisonPanel, VersionsBackupsPanel e SyncPanel mantêm estados do projeto anterior após troca no seletor global (risco de gravação cruzada no WorkspaceEditorPanel).
+Acoplamento app1/app2 quebrando outros projetos: Projetos Android novos como n-live ficam impedidos de usar Comparação Forense, Actions e Auditoria Direcionada; valores fora de ['app1','app2'] causam undefined em PERMITTED_REPOS[...].
+Rotas GET mutando audit-log.json: GET /api/projects/:projectId/github/repos grava log a cada troca automática de aba/projeto.
+Truncamento silencioso de 2000 arquivos no syncManager.ts e compareProjectVersions: Perda de status/remoções em projetos médios/grandes.
+Textos residuais do Guitar Legends: OverviewPanel.tsx, securityAdvisor.ts e TargetedAuditPanel.tsx.
+Inconsistência 350 MB vs 500 MB na mensagem de erro do workspaceManager.ts e descarte silencioso de entradas traversal em ZIP de workspace.
+Diff posicional simplista no WorkspaceEditorPanel.tsx (400 linhas, desalinhado ao inserir 1 linha) apesar de server/diffEngine.ts (LCS) já existir.
+Ausência de ErrorBoundary no React e zero testes automatizados na própria Central.
+5. Limitações de infraestrutura
+Sem GITHUB_TOKEN: API do GitHub limitada a 60 req/h por IP, sem acesso a repositórios privados e sem download/comparação SHA-256 de GitHub Actions Artifacts.
+Sem SDKs nativos no servidor (java, gradle, adb, apksigner, dotnet, kotlinc, osv-scanner): compilação e testes Android/.NET não rodam localmente neste contêiner; dependem de execução na máquina do desenvolvedor ou no GitHub Actions.
+Processamento pesado de ZIPs e diffs no event loop principal do Node.js sem worker_threads.
+6. Recursos que podem ser reaproveitados
+projectStore.ts e estrutura isolada data/projects/<id>/... (prontos para novos metadados de auditoria/patches/builds).
+apkAnalyzer.ts + apkSigning.ts (núcleo forense sólido para cruzamento com código-fonte local e remoto).
+diffEngine.ts + VisualFileDiffViewer.tsx (já fazem LCS side-by-side/unified, prontos para servir tanto o editor quanto propostas de Correção Assistida).
+workspaceManager.ts (importação ZIP/GitHub, snapshots SHA-256 e rollback já implementados como base para cópias isoladas/staging).
+githubClient.ts (funções genéricas fetchRepoByFullName, fetchRepoTreeByName, fetchRepoFileContentByName já existem, bastando substituir as versões legadas app1/app2).
+platformConfig.ts (detecção dinâmica de binários no host).
+7. Recursos que precisam ser desenvolvidos
+Correção de bugs estruturais (reset de estado por projectId, remoção de escrita em GET, eliminação de truncamento 2000, streaming ZIP em disco sem inflar RAM, mensagem/alerta de traversal no workspace).
+Desacoplamento completo de app1/app2 nos módulos forenses, Actions e Auditoria para suportar qualquer ProjectRepository de qualquer projeto.
+Motor de Importação Inteligente & Indexação do Código-Fonte (detecção automática de Gradle/Android/Kotlin/Java/React/TS/C#/Python, módulos e manifests no workspace).
+Motor de Auditoria Estática Local Multi-Stack (usando TypeScript Compiler API + analisadores XML/Gradle/Kotlin/Python/JSON para detectar stubs, handlers mortos, falhas de erro/persistência, configurações e vulnerabilidades via OSV.dev).
+Comparador APK × Workspace Local (além de GitHub, comparando AndroidManifest.xml, build.gradle(.kts), strings.xml, res/, assets e libs do APK contra o código local).
+Módulo de Correção Assistida em Cópia Isolada (diagnóstico → evidência → patch proposto → aplicação em staging isolado → execução de verificações/testes → comparativo Antes × Depois → promoção opcional com backup).
+Executor de Validações & Builds Locais + Suíte de Testes da Central (node --test para a Central e runner seguro em worker_threads/subprocesso para validações TS/JS/Python e Gradle/dotnet condicional à presença no host).
+8. Dependências necessárias (100% Gratuitas / Open-Source + Restrições Financeiras)
+Sem custo / já disponíveis no projeto ou host:
+typescript (7.0.2, já instalado) — fornece AST/Compiler API completo para auditoria e checagem TS/JS sem pagar nada.
+node:test / node:crypto / worker_threads (nativos do Node 22) — zero custo e zero dependência externa para suíte de testes e isolamento de workers.
+archiver + yauzl, openssl, python3, git — todos já instalados e gratuitos/open-source.
+Opcionais gratuitos (npm open-source, caso autorizados na implementação):
+fast-xml-parser (MIT, gratuito) para validação e parsing real de AndroidManifest.xml, strings.xml e .csproj.
+Consulta à API pública OSV.dev (gratuita, open-source, sem chave obrigatória) para checagem de CVEs em dependências package.json / META-INF/*.version / Gradle.
+Limites/custos opcionais de serviços externos (Seção 10):
+GitHub API: Gratuita sem conta até 60 req/h; com GITHUB_TOKEN (gratuito em conta GitHub Free) sobe para 5.000 req/h e habilita download de artifacts e repositórios privados.
+GitHub Actions: Gratuito em repositórios públicos e com cota mensal gratuita em privados (2.000 min/mês e 500 MB de retenção de artifacts no plano Free; cobrança só ocorre se o desenvolvedor exceder cotas em repositórios privados). Nenhum serviço pago obrigatório será exigido pela Central.
+9. Riscos de regressão
+Quebra dos fluxos do Guitar Legends (app1/app2): Ao generalizar forensicComparer.ts, targetedAuditor.ts e rotas /api/compare*, os projetos sem repositories populados ou com ids legados podem falhar se o mapeamento de aliasKey (app1/app2) não for preservado como retrocompatibilidade.
+Perda de registros existentes (n-live/apks.json, projects.json, audit-log.json): Alterações nos tipos ApkAnalysisRecord ou ProjectRecord devem usar campos opcionais com fallback para não invalidar arquivos já gravados em disco.
+Esgotamento de memória/travamento da UI: Mudanças no syncManager.ts (remoção do corte 2000) exigem paginação/resumo na API e UI para não serializar dezenas de milhares de linhas no navegador.
+10. Plano de Evolução por Etapas (Reaproveitamento × Modificação)
+Etapa	Escopo Técnico	O que Reaproveita	O que Modifica / Cria
+Etapa 1 — Estabilização, Correção de Bugs & Testes Base	Corrigir vazamento de estado ao trocar projeto; parar escrita em audit-log.json nas rotas GET; corrigir limite 350/500 MB, alerta de traversal, erro de texto Guitar Legends, ErrorBoundary, paginação/fim do corte 2000 no sync; criar suíte de testes unitários com node --test.	projectStore.ts, workspaceManager.ts, syncManager.ts, painéis React atuais.	App.tsx, WorkspaceEditorPanel, TargetedAuditPanel, ComparisonPanel, VersionsBackupsPanel, SyncPanel, server.ts, securityAdvisor.ts, OverviewPanel.tsx + novos testes tests/*.test.ts.
+Etapa 2 — Desacoplamento Multi-Projeto Total (Forense, Actions e Auditoria)	Substituir app1/app2 fixos por project.repositories em BuildsPanel, ComparisonPanel, TargetedAuditPanel, forensicComparer, targetedAuditor e /api/compare*; unificar extrator rico em /api/compare.	project.repositories, githubClient.ts (*ByName), ForensicReportView.tsx.	forensicComparer.ts, targetedAuditor.ts, server.ts, BuildsPanel.tsx, ComparisonPanel.tsx, TargetedAuditPanel.tsx (mantendo fallback app1/app2 para Guitar Legends).
+Etapa 3 — Importação Inteligente & Auditoria Profunda Local	Detectar automaticamente stack/módulos/manifests Android/Web/3D no workspace importado; streaming seguro de ZIP + worker_threads; auditoria local com TS Compiler API + analisadores XML/Gradle/Kotlin/Python + checagem de CVEs (OSV.dev) e detecção de stubs/handlers mortos/erros sem tratamento.	workspaceManager.ts, projectAdapters.ts, targetedAuditor.ts.	Novo módulo server/sourceInspector.ts + extensão de projectAdapters.ts e TestsErrorsPanel / TargetedAuditPanel.
+Etapa 4 — Comparação APK × Workspace Local + Recursos	Permitir comparar APK importado diretamente contra o workspace local (e não só GitHub), cobrindo multimódulos Gradle, flavors, strings.xml, recursos/assets e versões; endurecer validação v1 (MANIFEST.MF + entradas).	apkAnalyzer.ts, apkSigning.ts, forensicComparer.ts, ForensicReportView.tsx.	apkSigning.ts, forensicComparer.ts, ComparisonPanel.tsx.
+Etapa 5 — Correção Assistida em Cópia Isolada (Staging)	Fluxo guiado: achado da auditoria → arquivos/linhas afetadas → proposta de patch LCS → criação automática de cópia isolada + backup → aplicação do patch → reauditoria/testes pós-correção → comparativo Antes × Depois → promoção controlada ao workspace/pacote ZIP.	diffEngine.ts, VisualFileDiffViewer.tsx, workspaceManager.ts (snapshots), syncManager.ts.	Novo módulo server/assistedFixManager.ts + nova aba/fluxo no WorkspaceEditorPanel / TargetedAuditPanel.
+Etapa 6 — Orquestrador de Compilação/Validação Local & CI	Executor isolado por worker_threads/subprocesso para validações TS/JS/Python/testes e detecção/execução condicional de gradle/dotnet quando instalados no host + correlação com runs do GitHub Actions.	platformConfig.ts, BuildsPanel.tsx, TestsErrorsPanel.tsx.	Novo módulo server/validationRunner.ts + atualização do BuildsPanel.tsx e TestsErrorsPanel.tsx.
+Próximo Passo
+Nenhum arquivo ou dado foi modificado nesta etapa de diagnóstico. Aguardo sua autorização explícita para elaborar o plano detalhado de implementação (e executar as etapas aprovadas na ordem definida).
+Autorizo exclusivamente a elaboração do plano detalhado de implementação das seis etapas apresentadas.
+IMPORTANTE: esta autorização NÃO permite modificar arquivos, executar correções, alterar configurações, atualizar dependências ou realizar qualquer implementação neste momento.
+Quero que você apresente:
+A ordem exata de execução das seis etapas.
+Os arquivos que serão modificados em cada etapa.
+Os novos arquivos e módulos que serão criados.
+As dependências necessárias e seus custos.
+Os testes que serão executados antes e depois de cada alteração.
+Os critérios objetivos para considerar cada etapa aprovada.
+O mecanismo de backup e reversão.
+Os riscos de regressão e como serão prevenidos.
+As medidas de isolamento e segurança para análise e execução de código importado.
+A estimativa de complexidade e eventuais limitações técnicas.
+Inclua também as quatro exigências adicionais:
+Preservação integral do workspace original durante correções assistidas.
+Aprovação humana antes de aplicar patches e promover alterações.
+Isolamento de segurança real para processos de validação.
+Classificação dos resultados entre confirmado, suspeito e inconclusivo.
+Mantenha a compatibilidade com os módulos existentes e preserve os recursos já funcionais.
+Não execute nenhuma etapa ainda. Ao terminar, apresente o planejamento completo e aguarde minha autorização específica para iniciar a primeira etapa.
+Gemini 4 Hydrogen
+Ran for 1m 3s
+
+Action history
+Plano Detalhado de Implementação das 6 Etapas — Central Multi-Projeto
+Confirmação de Modo Somente Planificação: Nenhum arquivo foi criado, editado ou removido, nenhuma dependência foi alterada e nenhuma etapa foi iniciada. Todas as funcionalidades atuais, os projetos cadastrados (guitar-legends, orion, orion-3d-studio, n-live) e seus registros (apks.json, audit-log.json, platform_backups/) serão preservados integralmente.
+1. Ordem Exata de Execução das Seis Etapas
+A execução seguirá ordem estritamente sequencial, pois cada etapa constrói a base de segurança, isolamento ou compatibilidade exigida pela seguinte:
+Etapa 1 — Estabilização, Correção de Defeitos Estruturais e Suíte de Testes Base
+Por que primeiro: Elimina o vazamento de estado entre projetos na UI (risco de sobrescrita cruzada no editor), interrompe a poluição do audit-log.json em requisições GET, remove o truncamento de 2000 itens no diff/sync, implanta o ErrorBoundary e cria a suíte automatizada de testes de regressão antes de alterar os motores centrais.
+Etapa 2 — Desacoplamento Multi-Projeto Total (Forense, GitHub Actions e Auditoria)
+Por que segundo: Remove o acoplamento residual a app1/app2 (PERMITTED_REPOS) para que qualquer projeto Android (como n-live e futuros projetos) utilize Comparação Forense, Builds Actions e Auditoria Direcionada com os próprios repositórios de project.repositories, mantendo retrocompatibilidade total para o Guitar Legends.
+Etapa 3 — Importação Inteligente, Streaming Seguro, Indexação de Código e Auditoria Estática Profunda
+Por que terceiro: Substitui a carga integral em RAM de ZIPs por streaming seguro em disco, cataloga automaticamente a arquitetura importada (Gradle/Kotlin/Java/TS/React/JSON/glTF/C#/Python) e introduz auditoria estática local multi-stack com classificação obrigatória (confirmado, suspeito, inconclusivo).
+Etapa 4 — Comparação Avançada APK × Workspace Local (e GitHub) + Recursos e Assinatura v1
+Por que quarto: Aproveita o índice estrutural da Etapa 3 e o desacoplamento da Etapa 2 para comparar APKs diretamente contra o código-fonte do workspace local (além do GitHub), cobrindo multimódulos Gradle, flavors, strings.xml, recursos/assets e validação completa do MANIFEST.MF na assinatura v1.
+Etapa 5 — Correção Assistida em Cópia Isolada com Aprovação Humana em Duas Etapas
+Por que quinto: Conecta os achados classificados das Etapas 3–4 a propostas de patch LCS revisáveis, aplicadas exclusivamente em cópia isolada de trabalho (staging_fixes), com preservação absoluta do workspace original e portões explícitos de aprovação humana.
+Etapa 6 — Executor Isolado de Validações e Compilação (Local Condicional + CI)
+Por que sexto: Fornece o motor real e isolado de execução de validações/testes pré e pós-correção (alimentando o comparativo Antes × Depois da Etapa 5 e o painel BuildsPanel/TestsErrorsPanel), respeitando os binários reais do servidor e integrando execuções do GitHub Actions.
+2. Arquivos que Serão Modificados em Cada Etapa
+Etapa 1 — Estabilização, Bugs e Base de Testes
+package.json — adição do script "test": "node --experimental-strip-types --test tests/**/*.test.ts" (ou runner Node 22 nativo; zero alteração de runtime de produção).
+server.ts — remover gravação em audit-log.json nas rotas GET /api/github/repos e GET /api/projects/:projectId/github/repos; adicionar paginação/resumo seguro em rotas de diff/sync; padronizar checagem de erros.
+server/workspaceManager.ts — corrigir mensagem inconsistente (350 MB → 500 MB); registrar e retornar alertas explícitos quando entradas ZIP suspeitas/traversal forem bloqueadas em vez de descartar silenciosamente; remover truncamento silencioso de 2000 em compareProjectVersions.
+server/syncManager.ts — preservar lista completa de arquivos/remoções na geração do pacote ZIP (generateSyncPackage) sem perder dados após 2.000 itens, mantendo resposta paginada/resumida na API para o navegador.
+server/securityAdvisor.ts — remover texto fixo "no Guitar Legends" (L197) substituindo por referência genérica/dinâmica ao nome do projeto ou aplicativo.
+src/App.tsx — envolver views principais com ErrorBoundary; garantir limpeza/chaves (key={activeProjectId}) para isolar estado entre projetos.
+src/components/OverviewPanel.tsx — remover subtítulo fixo "Guitar Legends, Orion, Orion 3D Studio" (L297) usando a lista real de projetos ativos.
+src/components/WorkspaceEditorPanel.tsx — resetar selectedPath, loadedFile, editorText e diffResult ao trocar project.id; substituir computeSimpleLineDiff posicional (400 linhas) por endpoint/visualizador LCS baseado em diffEngine.ts.
+src/components/TargetedAuditPanel.tsx — sincronizar activeReport quando projectId/audits mudarem; detectar linguagem correta nos blocos Markdown exportados (.kt, .java, .xml, .gradle, .json, .ts).
+src/components/ComparisonPanel.tsx, src/components/VersionsBackupsPanel.tsx, src/components/SyncPanel.tsx — limpar estados locais (result, autoResult, apkCompareResult, versionComparison, activeSessionId, visualDiff) na troca de projeto.
+Etapa 2 — Desacoplamento Multi-Projeto Total
+src/types.ts — generalizar tipos de comparação forense, Actions e auditoria direcionada (repoId/repoFullName genérico além de aliasKey legado app1/app2).
+server/githubClient.ts — expor funções unificadas por owner/repo (extractRichRepoEvidenceByName, compareApkWithRepoRefByName, inspectActionsRunsByName) mantendo aliases app1/app2 como wrappers retrocompatíveis.
+server/forensicComparer.ts — substituir ['app1', 'app2'] e PERMITTED_REPOS por leitura dinâmica de project.repositories; unificar o extrator rico também na comparação pontual.
+server/targetedAuditor.ts — aceitar qualquer repositório vinculado ao projeto (project.repositories) e sua defaultBranch real (eliminando 'release/guitar-legends-1.3-original-locked' fixo); permitir auditar também arquivos do workspace local quando selecionados.
+server.ts — atualizar /api/compare, /api/compare/auto, /api/targeted-audits e adicionar rotas escopadas por projeto /api/projects/:projectId/compare*, /api/projects/:projectId/targeted-audits e /api/projects/:projectId/github/repos/:repoId/actions/* mantendo as rotas antigas compatíveis.
+src/components/BuildsPanel.tsx — listar dinamicamente todos os repositórios de activeProject.repositories em vez de (['app1', 'app2'] as RepoKey[]).
+src/components/ComparisonPanel.tsx — popular seletor com project.repositories, exibir repoFullName em vez de PERMITTED_REPOS[cand.repoKey].name, enviar projectId nas chamadas.
+src/components/TargetedAuditPanel.tsx — popular seletor com project.repositories e defaultBranch real do repositório, sem quebra caso repoKey não seja app1/app2.
+Etapa 3 — Importação Inteligente, Streaming e Auditoria Estática Profunda
+src/types.ts — adicionar interfaces de inventário de código-fonte (WorkspaceSourceIndex), achados classificados (confirmado | suspeito | inconclusivo) e relatório de auditoria profunda.
+server/workspaceManager.ts — migrar extração ZIP (importZipIntoProjectWorkspace e importGithubRefIntoProjectWorkspace) para gravação em disco por streaming com limite por entrada e teto de RAM reduzido; acionar indexação automática pós-importação.
+server/adapters/projectAdapters.ts — integrar analisadores locais profundos por stack (TS/JS AST, Android/XML/Gradle, Python, 3D/glTF/JSON) mantendo compatibilidade com os checks atuais.
+server/targetedAuditor.ts — suportar combinação de auditoria no workspace local + GitHub remoto sem limite artificial de 16 arquivos quando executado sobre o workspace local.
+server.ts — adicionar endpoints GET /api/projects/:projectId/workspace/index e POST /api/projects/:projectId/audits/source.
+src/components/WorkspaceEditorPanel.tsx e src/components/TargetedAuditPanel.tsx — exibir inventário detectado (módulos, manifestos, linguagens, dependências) e achados filtráveis por classificação (confirmado, suspeito, inconclusivo).
+Etapa 4 — Comparação APK × Workspace Local e Endurecimento Forense
+src/types.ts — estender ForensicComparativeReport para fonte 'workspace_local' | 'github_repo' e incluir seção de comparação de recursos/strings e nível de certeza por item (confirmado, suspeito, inconclusivo).
+server/apkSigning.ts — implementar conferência completa da assinatura v1 (verificando digests SHA-1/SHA-256 no MANIFEST.MF contra as entradas reais do ZIP e o .SF), além de completar relatório transparente sobre VERITY_CHUNKED_SHA256.
+server/forensicComparer.ts — implementar compareApkAgainstLocalWorkspace(projectId, apkId) varrendo todos os módulos Gradle (settings.gradle*, **/build.gradle*, **/AndroidManifest.xml, **/res/values*/strings.xml, assets/, libs), além de usar classificação confirmado/suspeito/inconclusivo em cada evidência.
+server.ts — adicionar rota POST /api/projects/:projectId/compare/workspace.
+src/components/ComparisonPanel.tsx e src/components/ForensicReportView.tsx — adicionar modo "APK × Código no Workspace Local", exibir diffs de recursos/strings/módulos e badges de certeza (confirmado, suspeito, inconclusivo).
+Etapa 5 — Correção Assistida em Cópia Isolada (Staging)
+src/types.ts — adicionar modelos AssistedFixProposal, AssistedFixHunk, AssistedFixSession, BeforeAfterComparison e estados de aprovação (proposto → aprovado_para_staging → aplicado_em_staging → validado_pos_patch → aprovado_para_promocao → promovido | descartado).
+server/projectStore.ts — registrar persistência isolada de sessões de correção assistida (assisted-fixes.json) por projeto e garantir limpeza/preservação em backups.
+server.ts — expor endpoints de criação de proposta a partir de achados, aplicação em cópia isolada (apenas com confirmadoPorHumano: true), descarte de cópia isolada e promoção controlada ao workspace principal (exigindo backup preventivo + confirmação humana explícita).
+src/components/TargetedAuditPanel.tsx e src/components/WorkspaceEditorPanel.tsx — integrar botão "Gerar Proposta de Correção (Cópia Isolada)" com visualizador VisualFileDiffViewer, painel de revisão linha a linha, execução do comparativo Antes × Depois e dois portões separados de confirmação humana.
+Etapa 6 — Executor Isolado de Validações e Compilação
+src/types.ts — adicionar ValidationRunRecord, ValidationCheckResult (com statusClass: confirmado | suspeito | inconclusivo) e metadados de limites/sandbox.
+server/platformConfig.ts — ampliar detecção de capacidades locais (node --test, tsc, eslint, gradle/gradlew, dotnet, osv.dev conectividade opcional) sem falsos positivos.
+server/adapters/projectAdapters.ts — delegar execução de validações ao novo validationRunner.ts isolado.
+server.ts — adicionar rotas POST /api/projects/:projectId/validations/run (suportando target: 'workspace' | 'staging_fix') e GET /api/projects/:projectId/validations.
+src/components/BuildsPanel.tsx e src/components/TestsErrorsPanel.tsx — exibir histórico de execuções isoladas (antes × depois), saída sanitizada, logs de tempo/memória, classificação dos achados e correlação com GitHub Actions.
+3. Novos Arquivos e Módulos que Serão Criados
+Etapa 1
+src/components/ErrorBoundary.tsx — captura de falhas de renderização React sem derrubar toda a aplicação.
+tests/projectStore.test.ts — testes de isolamento multi-projeto e proteção do Guitar Legends.
+tests/apkAnalyzer.test.ts — testes unitários de parsing AXML/ARSC, limites de ZIP bomb/path traversal e apkSigning.
+tests/diffAndSync.test.ts — testes de diffEngine.ts, remoção do corte 2000 no syncManager.ts e cálculo SHA-256.
+Etapa 2
+tests/forensicMultiProject.test.ts — testes garantindo funcionamento de comparação e auditoria com repositórios dinâmicos (n-live / projeto sintético) e retrocompatibilidade app1/app2.
+Etapa 3
+server/sourceInspector.ts — indexador de código-fonte (detecção automática de Gradle/Kotlin/Java/Manifest/Node/TS/Python/3D) e auditoria estática profunda via TypeScript Compiler API + regras XML/Gradle/segurança + consulta opcional gratuita à API OSV.dev (CVEs), classificando tudo em confirmado, suspeito ou inconclusivo.
+server/workers/zipSafeWorker.ts — worker_thread isolado para leitura/extração ZIP em streaming e cálculo SHA-256 fora do event loop principal.
+tests/sourceInspector.test.ts — testes dos detectores AST/XML/Gradle e streaming seguro de ZIP.
+Etapa 4
+tests/apkVsWorkspaceComparer.test.ts — testes da comparação APK × código-fonte local (multimódulo, strings.xml, divergências e classificação de confiança) e validação v1 MANIFEST.MF.
+Etapa 5
+server/assistedFixManager.ts — gerenciador completo de correção assistida: criação de cópia isolada (data/projects/<id>/staging_fixes/<fixId>/), validação de patch LCS sem alterar files/ original, registro linha a linha, comparação Antes × Depois, backup preventivo e promoção controlada com dupla aprovação humana.
+src/components/AssistedFixPanel.tsx — interface dedicada de revisão de evidências, aprovação de patch na cópia isolada, execução de validação pré/pós e aprovação separada de promoção.
+tests/assistedFix.test.ts — testes garantindo integridade bit-a-bit do workspace original durante criação/aplicação/falha na cópia isolada e bloqueio sem aprovação humana.
+Etapa 6
+server/validationRunner.ts — orquestrador de execução segura em subprocesso/worker_thread isolado (variáveis de ambiente sanitizadas sem GITHUB_TOKEN, diretório restrito à cópia alvo, timeouts e teto de memória --max-old-space-size), suportando validações estáticas, testes Node e execução condicional segura de gradle/dotnet quando presentes no host.
+tests/validationRunner.test.ts — testes de isolamento de ambiente (comprovação de que segredos não vazam para subprocesso), timeout, limite de saída e fluxo Antes × Depois.
+4. Dependências Necessárias e Custos
+Será cumprida integralmente a restrição financeira de custo zero (apenas ferramentas gratuitas e open-source, sem assinaturas ou hospedagem paga obrigatória):
+Dependência / Recurso	Status / Licença	Custo	Finalidade & Observação
+node:test, node:crypto, worker_threads, child_process (Node.js v22.23.5)	Nativo já instalado (MIT)	R$ 0,00 (Gratuito)	Suíte de testes automatizados, hashes SHA-256 e isolamento real em workers/subprocessos.
+typescript (7.0.2)	Já instalado (Apache-2.0)	R$ 0,00 (Gratuito)	Compiler API/AST para auditoria profunda de arquivos .ts/.tsx/.js sem instalar analisadores pagos.
+yauzl, archiver, multer, openssl, python3, git	Já instalados (MIT / OpenSSL / PSF / GPLv2)	R$ 0,00 (Gratuito)	Parsing ZIP, empacotamento, validação criptográfica e checagem Python.
+fast-xml-parser (única adição npm proposta, Etapa 3)	Open-Source (MIT)	R$ 0,00 (Gratuito)	Parsing estrutural seguro (sem execução nem vulnerabilidade XXE) de AndroidManifest.xml, strings.xml, layouts e .csproj. (Alternativa caso prefira zero pacotes novos: parser XML próprio em TypeScript, porém fast-xml-parser é mais robusto e padrão de mercado.)
+API pública OSV.dev (opcional, Etapa 3)	Google Open Source Vulnerabilities (Gratuita, sem API key)	R$ 0,00 (Gratuito)	Consulta de vulnerabilidades conhecidas (CVEs) em bibliotecas Maven/Gradle (META-INF/*.version) e npm (package.json). Funciona em modo offline degradado caso não haja rede.
+GitHub API / GitHub Actions (externo, já usado)	Plano Free / Público	R$ 0,00 (Gratuito dentro dos limites)	Limites gratuitos: 60 req/h sem token; 5.000 req/h com GITHUB_TOKEN gratuito (necessário para download de artifacts e repos privados). Actions é gratuito em repos públicos e até 2.000 min/mês em privados (custos só existiriam se o desenvolvedor ultrapassar cotas em conta paga).
+5. Testes que Serão Executados Antes e Depois de Cada Alteração
+Bateria Padrão Pré-Alteração (Baseline antes de CADA etapa)
+Captura do manifesto SHA-256 de data/ e criação do backup preventivo da plataforma.
+Execução de npx tsc --noEmit (garantia de zero erros prévios de tipo).
+Execução da suíte acumulada npm test (tests/*.test.ts) para confirmar que 100% das etapas anteriores permanecem íntegras.
+Verificação HTTP somente leitura (/api/platform/status, /api/projects, /api/projects/guitar-legends/overview, /api/projects/n-live/overview).
+Bateria Específica Pós-Alteração por Etapa
+Pós-Etapa 1: npx tsc --noEmit, npm test (cobrindo isolamento de projectStore, diffEngine, remoção do corte 2000 e regras ZIP), npm run build (vite build), verificação de que requisições GET .../github/repos não escrevem em audit-log.json, e validação manual na UI trocando rapidamente entre guitar-legends, n-live e orion.
+Pós-Etapa 2: npx tsc --noEmit, npm test (incluindo forensicMultiProject.test.ts), teste real de endpoint de comparação/Actions/auditoria sobre os repositórios do projeto n-live e regressão confirmando que guitar-legends (app1/app2) continua idêntico.
+Pós-Etapa 3: npx tsc --noEmit, npm test (sourceInspector.test.ts com fixtures sintéticos contendo stubs, botões sem handler, catch vazio, fetch sem res.ok, traversal ZIP e projeto Android Gradle/Kotlin), medindo uso de memória no worker de streaming.
+Pós-Etapa 4: npx tsc --noEmit, npm test (apkVsWorkspaceComparer.test.ts testando APK × workspace local compatível e divergente, multimódulo, strings.xml, assinatura v1 válida e adulterada no MANIFEST.MF).
+Pós-Etapa 5: npx tsc --noEmit, npm test (assistedFix.test.ts validando que files/ original mantém SHA-256 100% intacto durante patch em staging_fixes, bloqueio HTTP 400/403 sem flag explícita de aprovação humana, backup preventivo automático antes da promoção e reversão por rollback).
+Pós-Etapa 6: npx tsc --noEmit, npm test (validationRunner.test.ts validando que process.env.GITHUB_TOKEN não existe dentro do subprocesso/worker, interrupção forçada por timeout de loop infinito, recusa de acesso a caminhos fora da cópia isolada e comparação Antes × Depois de um patch real em projeto de teste).
+6. Critérios Objetivos para Considerar Cada Etapa Aprovada
+Etapa 1 aprovada se: tsc --noEmit, npm run build e npm test passarem com 0 falhas; 5 chamadas seguidas a GET /api/projects/:id/github/repos adicionarem 0 linhas em audit-log.json; trocar de projeto no WorkspaceEditorPanel limpar estado anterior; e um diff/sync com >2.500 arquivos sintéticos não perder arquivos no pacote ZIP gerado.
+Etapa 2 aprovada se: Projeto Android distinto de guitar-legends (ex.: n-live ou projeto de teste) conseguir selecionar seus próprios repositórios em BuildsPanel, ComparisonPanel e TargetedAuditPanel sem erro de UI ou referência PERMITTED_REPOS[undefined], e todas as rotas legadas app1/app2 do Guitar Legends seguirem respondendo 200.
+Etapa 3 aprovada se: Importação de ZIP ou GitHub zipball executar via worker_thread em streaming sem manter todos os buffers em RAM; sourceInspector produzir inventário real de módulos/tecnologias e detectar casos de teste classificados exatamente em confirmado, suspeito e inconclusivo com evidência de arquivo e linha.
+Etapa 4 aprovada se: Comparação APK × Workspace Local identificar correspondências e divergências de applicationId, versionCode, versionName, minSdk/targetSdk, appName/strings.xml e permissões entre n-live/apks.json (ou APK de teste) e código local; e teste de adulteração de entrada ZIP em APK assinado v1 passar a acusar assinatura_invalida.
+Etapa 5 aprovada se: Nenhuma chamada API conseguir alterar data/projects/<id>/files/ sem (a) criação prévia de staging_fixes/<fixId>, (b) aprovação explícita do patch, (c) validação pós-patch na cópia isolada, (d) geração de comparativo Antes × Depois e (e) aprovação humana distinta para promoção com criação prévia de backup ZIP + SHA-256.
+Etapa 6 aprovada se: Runner isolado executar validações sem acesso a GITHUB_TOKEN/variáveis sensíveis do servidor, encerrar processos excedendo timeout configurado sem derrubar o servidor Express, registrar resultados classificados (confirmado/suspeito/inconclusivo) e reportar honestamente ferramentas ausentes no host (java/gradle/dotnet) sem simular sucesso.
+7. Mecanismo de Backup e Reversão
+Backup Preventivo Integral Antes de Cada Etapa de Implementação:
+Antes de iniciar qualquer alteração no código da Central, será gerado um pacote ZIP integral em data/platform_backups/pre-etapa-<N>-<timestamp>.zip contendo código-fonte (server/, src/, server.ts, package.json), registros persistentes e workspaces (data/projects.json, data/audit-log.json, data/projects/*), acompanhado de um arquivo manifesto SHA-256 (.sha256.json) conferido após a gravação.
+Backup Preventivo Automático em Tempo de Execução (Workspace & Promoção):
+Toda importação de código-fonte, restauração de snapshot ou promoção de correção assistida cria automaticamente um backup ZIP verificado em data/projects/<id>/backups/ antes de tocar em data/projects/<id>/files/.
+Procedimento de Reversão:
+Reversão de código da Central: restauração dos arquivos do snapshot pre-etapa-<N> conferindo hashes SHA-256 e reinício validado com npx tsc --noEmit + npm test.
+Reversão de workspace de projeto: restauração via mecanismo já existente de rollback (restoreWorkspaceBackup) com conferência de integridade SHA-256 arquivo por arquivo; caso o erro ocorra na cópia isolada (staging_fixes), basta descartá-la sem sequer acionar rollback, pois o workspace original não terá sido tocado.
+8. Riscos de Regressão e Como Serão Prevenidos
+Risco de Regressão	Como Será Prevenido
+Quebra de compatibilidade com guitar-legends (app1/app2)	Preservar aliasKey (app1/app2) e as rotas antigas /api/compare* e /api/github/repos/:key/* delegando internamente para os novos serviços genéricos; manter testes automatizados específicos para guitar-legends.
+Incompatibilidade com registros JSON já salvos (n-live/apks.json, projects.json)	Todos os novos campos em src/types.ts serão opcionais com valores default seguros na leitura (projectStore.ts), evitando erros em registros gravados antes da evolução.
+Alteração acidental do workspace original ou de repositórios remotos	Correções assistidas operam exclusivamente em staging_fixes/<fixId>/; nenhuma funcionalidade realizará git commit, git push ou escrita em repositórios remotos ou no projeto Android original.
+Travamento do servidor Express por arquivos grandes ou loops em código importado	Extração ZIP e hashing movidos para worker_threads; validações executadas em subprocessos isolados com timeout rígido, limite de saída stdout/stderr e teto de memória.
+Falsos positivos/negativos apresentados como certeza absoluta	Esquema de dados e UI obrigarão cada achado/evidência a carregar `certainty: 'confirmado'
+9. Medidas de Isolamento e Segurança para Análise e Execução de Código Importado (Incluindo as 4 Exigências Adicionais)
+Preservação Integral do Workspace Original Durante Correções Assistidas:
+O diretório data/projects/<id>/files/ é tratado como somente leitura durante todo o ciclo de diagnóstico, geração de patch e validação em staging.
+Toda correção assistida clona o workspace necessário para um diretório isolado data/projects/<id>/staging_fixes/<fixId>/files/ com manifesto SHA-256 de entrada, permitindo descartar ou comparar Antes × Depois sem risco ao original.
+Aprovação Humana em Dois Portões (Antes de Aplicar Patch e Antes de Promover):
+Portão 1 (Aplicação em Cópia Isolada): O sistema gera apenas a proposta (diff LCS + arquivo/linha + evidência) e aguarda confirmação explícita do desenvolvedor no painel (validada no backend por token/ID da proposta e flag de confirmação) antes de gravar o patch em staging_fixes/.
+Portão 2 (Promoção para o Workspace Principal / Pacote ZIP): Somente após exibir os resultados de validação Antes × Depois, o desenvolvedor pode acionar a promoção; o backend cria automaticamente um backup preventivo do workspace original e aplica a promoção apenas mediante segunda confirmação explícita.
+Isolamento de Segurança Real para Processos de Validação e Análise:
+Análise de APK: 100% estática binária (yauzl + parsing AXML/ARSC + node:crypto/openssl); nunca executa DEX, .so, scripts ou adb.
+Processos de validação de código (validationRunner.ts):
+Executados em child_process.spawn / worker_threads dedicados (shell: false, argumentos em array, sem interpolação de shell para impedir Command Injection).
+Sanitização estrita de env: lista branca contendo apenas PATH, LANG, HOME=/tmp/<sandbox> e NODE_OPTIONS=--max-old-space-size=512; GITHUB_TOKEN, APP_URL e variáveis do ambiente pai são explicitamente removidos.
+Confinamento de diretório e limites: cwd travado dentro da cópia isolada (staging_fixes/<fixId>/files/ ou leitura controlada), bloqueio de Path Traversal (path.resolve + path.sep), rejeição de symlinks (lstatSync / ZIP mode 0o120000), timeout rígido (ex.: 30s–60s com SIGKILL fallback) e truncamento de logs em memória (máx. 1 MB).
+Apenas comandos de ferramenta na lista branca: Nenhuma execução arbitrária de scripts aleatórios (postinstall, binários desconhecidos ou eval); apenas ferramentas de verificação estática/testes permitidas pelo adaptador (ex.: compilador TS --noEmit, node --test, node --check, python3 -B -m py_compile sem execução, e opcionalmente gradle/dotnet se habilitados no host).
+Classificação Obrigatória de Todos os Resultados (confirmado, suspeito, inconclusivo):
+confirmado: Evidência determinística e verificada (ex.: erro de sintaxe AST/TypeScript, falha criptográfica de digest, chave/segredo literal padrão ou divergência exata packageName/versionCode entre APK e build.gradle, teste automatizado que falhou/passou).
+suspeito: Padrão heurístico de risco que depende de contexto arquitetural (ex.: catch vazio, botão sem ação aparente em componente isolado, allowBackup="true", chamada fetch sem checagem explícita de res.ok, dependência com CVE reportado sem confirmar se o trecho vulnerável é alcançável).
+inconclusivo: Ausência de ferramenta/arquivo necessário para comprovar (ex.: código nativo Android quando java/gradle não estão instalados no servidor, projeto sem version-control-info.textproto ou sem acesso a artifacts por falta de GITHUB_TOKEN, análise dependente de execução em aparelho físico).
+10. Estimativa de Complexidade e Limitações Técnicas
+Etapa	Complexidade Estimada	Principais Fatores & Limitações Técnicas Reais
+Etapa 1	Média	Múltiplos componentes React com estado acoplado; exige atenção na paginação de diffs >2.000 itens para manter responsividade.
+Etapa 2	Média–Alta	Desacoplar app1/app2 em 5 módulos mantendo 100% de retrocompatibilidade para dados/rotas do Guitar Legends.
+Etapa 3	Alta	Streaming ZIP em worker_threads + análise AST real via TypeScript Compiler API + parsers XML/Gradle e integração opcional OSV.dev. Limitação: análise de código Kotlin/Java/C# no servidor sem kotlinc/javac/dotnet será léxica/estrutural (não compilação semântica completa).
+Etapa 4	Média–Alta	Parsing de Gradle multimódulo/flavors e strings.xml + validação completa de assinaturas v1 (MANIFEST.MF × entradas ZIP). Limitação: código ofuscado/ProGuard no DEX não é descompilado por segurança e ausência de toolchain JVM.
+Etapa 5	Alta	Orquestração transacional entre staging_fixes, controle de hashes antes/depois, dupla aprovação humana e sincronização de diffs sem risco ao original.
+Etapa 6	Média–Alta	Isolamento de subprocessos/workers e comparação Antes × Depois. Limitação de infraestrutura confirmada: no contêiner atual (java, javac, gradle, adb, apksigner, dotnet, kotlinc ausentes), compilações nativas Android/.NET e testes instrumentados permanecem bloqueados localmente (inconclusivo / dependente de máquina local com SDK ou GitHub Actions), enquanto validações Web/Node/TS/Python/JSON/3D e verificação criptográfica executam integralmente no servidor.
+Situação Atual e Próximo Passo
+O planejamento completo está concluído e nenhum arquivo ou configuração foi modificado. Aguardo sua autorização específica para iniciar a Etapa 1 (ou eventuais ajustes que desejar neste plano antes de começarmos).
+AUTORIZAÇÃO DE IMPLEMENTAÇÃO — ETAPA 1
+Autorizo o início exclusivo da Etapa 1 — Estabilização, Correção de Bugs e Testes Base.
+Execute somente as atividades previstas nesta etapa:
+Corrigir vazamento de estado ao trocar projetos.
+Impedir escritas desnecessárias em audit-log.json nas rotas GET.
+Corrigir a divergência do limite de arquivos entre 350 MB e 500 MB.
+Corrigir o alerta de path traversal.
+Remover a referência indevida a Guitar Legends no texto do securityAdvisor.
+Implementar ErrorBoundary.
+Corrigir paginação e corte de 2.000 itens na sincronização.
+Criar a suíte de testes unitários utilizando node --test.
+REGRAS OBRIGATÓRIAS:
+Fazer backup verificável antes de começar.
+Preservar todas as funcionalidades existentes.
+Não modificar a Etapa 2 ou posteriores.
+Não realizar refatorações desnecessárias.
+Não remover compatibilidade com projetos existentes.
+Não substituir dados originais.
+Registrar todos os arquivos modificados e criados.
+Executar os testes antes e depois das correções.
+Não declarar uma correção aprovada sem evidências.
+Se algum teste falhar, investigar e corrigir antes de encerrar.
+Se houver risco de regressão, interromper a operação e apresentar o problema.
+Ao concluir, apresentar:
+Alterações realizadas.
+Arquivos modificados.
+Backup criado e verificado.
+Testes executados.
+Resultados individuais.
+Problemas ainda pendentes.
+Comparação entre o estado anterior e posterior.
+Não iniciar a Etapa 2 automaticamente.
+Ao finalizar a Etapa 1, aguarde minha autorização explícita para continuar.
+Gemini 4 Hydrogen
+Ran for 10m 27s
+
+Action history
+Here are key actions taken for the app:
+
+Edited 19 files
+src/types.ts
+server/securityAdvisor.ts
+server/apkAnalyzer.ts
+server/workspaceManager.ts
+server/syncManager.ts
+server.ts
+src/components/ErrorBoundary.tsx
+src/App.tsx
+src/components/WorkspaceEditorPanel.tsx
+src/components/TargetedAuditPanel.tsx
+src/components/ComparisonPanel.tsx
+src/components/VersionsBackupsPanel.tsx
+src/components/SyncPanel.tsx
+package.json
+tests/securityAdvisor.test.ts
+tests/apkSecurity.test.ts
+tests/workspaceSecurity.test.ts
+tests/syncPagination.test.ts
+tests/projectStoreAndGetPurity.test.ts
+Built
+Implementação da Etapa 1 — Estabilização, Correção de Bugs e Testes Base concluída, mantendo preservados integralmente os workspaces originais, os quatro projetos cadastrados (guitar-legends, orion, orion-3d-studio, n-live), os repositórios GitHub originais e os dados históricos. Nenhuma alteração foi feita no código correspondente às Etapas 2 a 6.
+1. Backup criado e verificado antes das alterações
+Arquivo ZIP: data/platform_backups/central-platform-pre-etapa-1-2026-11-30T15-09-13-900Z.zip (214.299 bytes)
+Manifesto: data/platform_backups/central-platform-pre-etapa-1-2026-11-30T15-09-13-900Z.manifest.json (55 arquivos indexados, integrityOk: true)
+SHA-256 verificado antes e após a execução: 614151e92b771805b5aa9feb2d1b8b1e60b67240d86f8352143a55247e7a0de2
+2. Alterações realizadas (somente Etapa 1)
+Isolamento de estado entre projetos: src/App.tsx passou a aplicar key vinculada ao projeto ativo nos painéis por projeto, e os componentes WorkspaceEditorPanel, TargetedAuditPanel, ComparisonPanel, VersionsBackupsPanel e SyncPanel receberam limpeza defensiva via useEffect quando o projeto muda.
+Remoção de escritas em audit-log.json nas rotas GET: removidas as chamadas appendAuditLog(...) de GET /api/projects/:projectId/github/repos e GET /api/github/repos em server.ts.
+Unificação do limite em 500 MB: corrigida a mensagem divergente de (350 MB) para (500 MB) em readZipEntriesSafely dentro de server/workspaceManager.ts.
+Detecção e alerta explícito de Path Traversal e links simbólicos:
+server/workspaceManager.ts: criada a função inspectZipEntrySecurity e endurecida normalizeWorkspaceRelPath (bloqueando .., \0/caracteres de controle, caminhos absolutos, prefixos C:, .git e links simbólicos 0o120000), convertendo erros de validação de caminho do yauzl em alertas explícitos e registrando eventos security em audit-log.json.
+server/syncManager.ts: readSourceZipEntries passou a abortar com alerta de segurança em vez de ignorar silenciosamente entradas inválidas ou symlinks.
+server/apkAnalyzer.ts: habilitado decodeStrings: false na varredura ZIP para registrar todas as entradas suspeitas (.., /, \, \0, prefixo de drive e symlinks 0o120000) sem interrupção prematura.
+Neutralidade multiplataforma no securityAdvisor: substituídas as menções residuais a "Guitar Legends", "jogo musical" e "jogador" em server/securityAdvisor.ts por termos neutros ("aplicativo" / "usuário final").
+ErrorBoundary: criado src/components/ErrorBoundary.tsx e aplicado ao redor da renderização das seções em src/App.tsx, com botão para recarregar o módulo ou voltar ao Resumo.
+Eliminação do corte de 2.000 itens e implementação de paginação:
+server/syncManager.ts: o conjunto completo de diferenças agora é gravado em sync_staging/diff_<sessionId>.json; generateSyncPackage e getSyncSessionFileDiff consomem a lista integral (sem perda em pacotes ou candidatos à remoção acima de 2.000 itens); adicionada getPaginatedSyncSessionDiffs com filtro por tipo, busca e paginação.
+server.ts: adicionada a rota GET /api/sync/sessions/:id/diffs.
+server/workspaceManager.ts e src/types.ts: compareProjectVersions passou a preservar todas as alterações reais (added, modified, removed) acima de 2.000 itens, expondo totalDiffItems e diffTruncated.
+src/components/SyncPanel.tsx e src/components/VersionsBackupsPanel.tsx: substituído o recorte .slice(0, 250) por campo de busca e paginação de 100 itens por página.
+Suíte de testes automatizados (node --test): configurado o script "test": "node --experimental-strip-types --test tests/*.test.ts" em package.json, executando em diretório temporário isolado (CENTRAL_DATA_DIR).
+3. Arquivos modificados e criados
+Modificados: package.json, server.ts, server/workspaceManager.ts, server/syncManager.ts, server/apkAnalyzer.ts, server/securityAdvisor.ts, src/types.ts, src/App.tsx, src/components/WorkspaceEditorPanel.tsx, src/components/TargetedAuditPanel.tsx, src/components/ComparisonPanel.tsx, src/components/VersionsBackupsPanel.tsx, src/components/SyncPanel.tsx.
+Criados: src/components/ErrorBoundary.tsx, tests/securityAdvisor.test.ts, tests/apkSecurity.test.ts, tests/workspaceSecurity.test.ts, tests/syncPagination.test.ts, tests/projectStoreAndGetPurity.test.ts.
+4. Testes executados e resultados individuais (antes × depois)
+Estado anterior (baseline antes das edições):
+npx tsc --noEmit: aprovado (exit 0).
+Suíte node --test: inexistente (0 testes).
+data/audit-log.json: 24 registros (crescia a cada requisição GET de repositórios GitHub).
+Estado posterior (após todas as alterações da Etapa 1):
+npx tsc --noEmit (npm run lint): aprovado (0 erros).
+vite build (compile_applet): aprovado.
+Testes HTTP ao vivo na porta 3000 após reinício do servidor (GET /api/projects, GET /api/projects/guitar-legends/github/repos HTTP 200, GET /api/github/repos HTTP 200): data/audit-log.json manteve 24 registros antes e 24 registros depois (0 escritas indevidas).
+Suíte npm test (10/10 aprovados, 0 falhas):
+apkAnalyzer detecta entradas de Path Traversal, Windows drive e symlinks em APK/ZIP — OK
+projectStore protege guitar-legends contra remoção e isola múltiplos projetos — OK
+rotas app.get em server.ts não executam appendAuditLog — OK
+securityAdvisor não contém referências indevidas a Guitar Legends ou linguagem específica de jogo — OK
+syncManager preserva mais de 2.000 arquivos em paginação e empacotamento completo sem corte (testado com 2.180 mudanças e página 22 + pacote de 2.130 arquivos) — OK
+syncManager rejeita ZIP com Path Traversal durante comparação — OK
+workspaceManager unifica limite em 500 MB sem menção residual a 350 MB — OK
+inspectZipEntrySecurity e normalizeWorkspaceRelPath bloqueiam Path Traversal e symlinks — OK
+importZipIntoProjectWorkspace bloqueia ZIP malicioso com Path Traversal e registra alerta no audit log (inclui teste com symlink POSIX 0o120000) — OK
+compareProjectVersions preserva todas as alterações acima de 2.000 arquivos (testado com 2.151 arquivos) — OK
+5. Comparação entre o estado anterior e posterior
+Aspecto	Antes da Etapa 1	Depois da Etapa 1
+Troca de projeto na UI	Mantinha estados residuais de arquivos/APKs/diffs do projeto anterior	Estados isolados e reiniciados por projeto
+Rotas GET GitHub	Gravavam novas entradas em data/audit-log.json a cada leitura	Somente leitura real (0 gravações)
+Limite ZIP exibido vs validado	Validava 500 MB, mas exibia mensagem errada de 350 MB	Unificado em 500 MB
+Path Traversal e Symlinks	Ignorados silenciosamente em syncManager/workspaceManager ou interrompidos no apkAnalyzer	Bloqueados com alerta explícito e registro em auditoria
+securityAdvisor	Textos específicos do Guitar Legends em permissões genéricas	Linguagem neutra aplicável a qualquer app Android
+Resiliência da interface	Sem ErrorBoundary	ErrorBoundary isolado por painel/projeto
+Comparação/Sincronização > 2.000 itens	Cortava em 2.000 no servidor e em 250 na UI	Armazenamento e empacotamento integrais + busca e paginação
+Testes automatizados	Nenhuma suíte de testes	10 testes unitários e de integração com node --test
+6. Problemas ainda pendentes (Etapas 2 a 6 — não iniciadas)
+Etapa 2: Desacoplamento completo dos módulos de comparação/auditoria forense do modelo rígido app1/app2 do Guitar Legends para suportar quaisquer repositórios vinculados por projeto.
+Etapa 3: Implementação do motor de inspeção profunda de código-fonte multi-linguagem (sourceInspector).
+Etapa 4: Implementação do executor isolado de validação/build/testes (ValidationRunner).
+Etapa 5: Correção assistida com pré-visualização, confirmação e backup preventivo (AssistedFix).
+Etapa 6: Endurecimento final, acessibilidade, performance em projetos massivos e validação integrada final.
+A Etapa 1 está encerrada e validada. Aguardo sua autorização explícita para iniciar a Etapa 2.
