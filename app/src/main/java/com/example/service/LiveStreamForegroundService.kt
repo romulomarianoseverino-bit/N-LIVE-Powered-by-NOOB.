@@ -79,7 +79,7 @@ class LiveStreamForegroundService : Service() {
             .setContentText(streamTitle)
             .setOngoing(true)
             .setContentIntent(pendingOpen)
-            .addAction(0, "Encerrar Serviço", pendingStop)
+            .addAction(0, "Encerrar transmissão", pendingStop)
             .build()
     }
 
