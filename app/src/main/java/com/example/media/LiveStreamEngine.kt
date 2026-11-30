@@ -13,6 +13,7 @@ import java.io.File
 
 data class LiveStreamTransportState(
     val isPreviewActive: Boolean = false,
+    val isConnecting: Boolean = false,
     val isStreaming: Boolean = false,
     val isRecordingLocal: Boolean = false,
     val currentBitrateBps: Long = 0L,
@@ -102,31 +103,53 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         }
 
         var localPath: String? = null
+        var recordingError: String? = null
         if (recordLocally) {
             val recDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
-            if (!recDir.exists()) recDir.mkdirs()
-            val outFile = File(recDir, "live_${sessionId}_${System.currentTimeMillis()}.mp4")
-            localPath = outFile.absolutePath
-            runCatching { cam.startRecord(localPath) }
+            if (!recDir.exists() && !recDir.mkdirs()) {
+                recordingError = "Não foi possível criar a pasta de gravações."
+            } else {
+                val outFile = File(recDir, "live_${sessionId}_${System.currentTimeMillis()}.mp4")
+                val recordResult = runCatching { cam.startRecord(outFile.absolutePath) }
+                if (recordResult.isSuccess) {
+                    localPath = outFile.absolutePath
+                } else {
+                    recordingError = "A transmissão continuará sem gravação local: ${recordResult.exceptionOrNull()?.localizedMessage.orEmpty()}"
+                }
+            }
         }
 
-        cam.startStream(rtmpUrl)
-        _state.value = _state.value.copy(
-            isStreaming = true,
-            isRecordingLocal = localPath != null,
-            localRecordingPath = localPath,
-            connectionMessage = "Conectando ingestão YouTube RTMP..."
-        )
-        return true
+        return runCatching {
+            cam.startStream(rtmpUrl)
+            _state.value = _state.value.copy(
+                isConnecting = true,
+                isStreaming = false,
+                isRecordingLocal = localPath != null,
+                localRecordingPath = localPath,
+                connectionMessage = recordingError ?: "Conectando ingestão YouTube RTMP..."
+            )
+            true
+        }.getOrElse { error ->
+            if (localPath != null) runCatching { if (cam.isRecording) cam.stopRecord() }
+            _state.value = _state.value.copy(
+                isConnecting = false,
+                isStreaming = false,
+                isRecordingLocal = false,
+                localRecordingPath = null,
+                connectionMessage = "Não foi possível iniciar o RTMP: ${error.localizedMessage.orEmpty()}"
+            )
+            false
+        }
     }
 
     fun stopAll() {
-        val cam = rtmpCamera2 ?: return
+        val cam = rtmpCamera2
         runCatching {
-            if (cam.isRecording) cam.stopRecord()
-            if (cam.isStreaming) cam.stopStream()
+            if (cam?.isRecording == true) cam.stopRecord()
+            if (cam?.isStreaming == true) cam.stopStream()
         }
         _state.value = _state.value.copy(
+            isConnecting = false,
             isStreaming = false,
             isRecordingLocal = false,
             currentBitrateBps = 0L,
@@ -143,11 +166,16 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onConnectionStarted(url: String) {
-        _state.value = _state.value.copy(connectionMessage = "Negociando conexão RTMP...")
+        _state.value = _state.value.copy(
+            isConnecting = true,
+            isStreaming = false,
+            connectionMessage = "Negociando conexão RTMP..."
+        )
     }
 
     override fun onConnectionSuccess() {
         _state.value = _state.value.copy(
+            isConnecting = false,
             isStreaming = true,
             connectionMessage = "Fluxo RTMP conectado ao YouTube"
         )
@@ -157,9 +185,13 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     override fun onConnectionFailed(reason: String) {
         runCatching {
             if (rtmpCamera2?.isStreaming == true) rtmpCamera2?.stopStream()
+            if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
         }
         _state.value = _state.value.copy(
+            isConnecting = false,
             isStreaming = false,
+            isRecordingLocal = false,
+            localRecordingPath = null,
             currentBitrateBps = 0L,
             connectionMessage = "Falha RTMP: $reason"
         )
@@ -171,8 +203,14 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onDisconnect() {
+        runCatching {
+            if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
+        }
         _state.value = _state.value.copy(
+            isConnecting = false,
             isStreaming = false,
+            isRecordingLocal = false,
+            localRecordingPath = null,
             currentBitrateBps = 0L,
             connectionMessage = "Desconectado do servidor RTMP"
         )
@@ -180,10 +218,17 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onAuthError() {
+        runCatching {
+            if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
+        }
         _state.value = _state.value.copy(
+            isConnecting = false,
             isStreaming = false,
+            isRecordingLocal = false,
+            localRecordingPath = null,
             connectionMessage = "Erro de autenticação na chave de transmissão"
         )
+        onStreamDisconnected?.invoke("Falha de autenticação RTMP")
     }
 
     override fun onAuthSuccess() {
