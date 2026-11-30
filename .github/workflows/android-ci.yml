@@ -37,8 +37,8 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Instalar plataforma Android 36 extensão 1
-        run: sdkmanager "platforms;android-36-ext1"
+      - name: Instalar plataforma base Android 36
+        run: sdkmanager "platforms;android-36"
 
       - name: Configurar Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
