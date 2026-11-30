@@ -344,7 +344,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
             transitionResult.fold(
                 onSuccess = {
-                    postFeedback("Transmissão encerrada no YouTube e salva no histórico.")
+                    val message = if (current?.youtubeBroadcastId.isNullOrBlank()) {
+                        "Sessão local encerrada e salva no histórico."
+                    } else {
+                        "Transmissão encerrada no YouTube e salva no histórico."
+                    }
+                    postFeedback(message)
                 },
                 onFailure = { error ->
                     postFeedback(
