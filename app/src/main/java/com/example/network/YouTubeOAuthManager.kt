@@ -66,8 +66,7 @@ class YouTubeOAuthManager(
             .appendQueryParameter("code_challenge_method", "S256")
             .appendQueryParameter("state", state)
             .appendQueryParameter("access_type", "offline")
-            .appendQueryParameter("prompt", "select_account consent")
-            .appendQueryParameter("login_hint", "romulomarianoseverino@gmail.com")
+            .appendQueryParameter("prompt", "select_account")
             .build()
 
         return runCatching {
