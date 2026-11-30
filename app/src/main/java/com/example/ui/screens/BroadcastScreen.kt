@@ -32,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -75,6 +76,7 @@ fun BroadcastScreen(
     hasCameraMicPermissions: Boolean,
     onRequestPermissions: () -> Unit,
     isLive: Boolean,
+    isPreparing: Boolean,
     selectedFormat: StreamFormat,
     telemetry: com.example.domain.model.HardwareTelemetry,
     quota: com.example.domain.model.QuotaUsageState,
@@ -127,7 +129,11 @@ fun BroadcastScreen(
             } else {
                 "Modo estúdio local ativo • Conecte OAuth nas Configurações para transmitir no YouTube"
             },
-            badgeText = if (isLive) StreamLifecycleState.LIVE.label else selectedFormat.shortLabel,
+            badgeText = when {
+                isLive -> StreamLifecycleState.LIVE.label
+                isPreparing -> "CONECTANDO"
+                else -> selectedFormat.shortLabel
+            },
             badgeColor = if (isLive) BroadcastCrimson else TelemetryCyan
         )
 
@@ -146,7 +152,7 @@ fun BroadcastScreen(
             FormatOptionCard(
                 format = StreamFormat.HORIZONTAL_16_9,
                 selected = selectedFormat == StreamFormat.HORIZONTAL_16_9,
-                enabled = !isLive,
+                enabled = !isLive && !isPreparing,
                 onClick = { viewModel.selectFormat(StreamFormat.HORIZONTAL_16_9) },
                 modifier = Modifier
                     .weight(1f)
@@ -155,7 +161,7 @@ fun BroadcastScreen(
             FormatOptionCard(
                 format = StreamFormat.VERTICAL_9_16,
                 selected = selectedFormat == StreamFormat.VERTICAL_9_16,
-                enabled = !isLive,
+                enabled = !isLive && !isPreparing,
                 onClick = { viewModel.selectFormat(StreamFormat.VERTICAL_9_16) },
                 modifier = Modifier
                     .weight(1f)
@@ -230,7 +236,20 @@ fun BroadcastScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (!isLive) {
+                    if (isPreparing) {
+                        OutlinedButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Conectando ao YouTube...")
+                        }
+                    } else if (!isLive) {
                         Button(
                             onClick = {
                                 viewModel.startOrPrepareBroadcast(
