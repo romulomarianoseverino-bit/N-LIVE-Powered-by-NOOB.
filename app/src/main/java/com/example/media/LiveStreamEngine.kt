@@ -220,9 +220,6 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onAuthError() {
-        runCatching {
-            if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
-        }
         _state.value = _state.value.copy(
             isConnecting = false,
             isStreaming = false,
@@ -230,6 +227,10 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             localRecordingPath = null,
             connectionMessage = "Erro de autenticação na chave de transmissão"
         )
+        runCatching {
+            if (rtmpCamera2?.isStreaming == true) rtmpCamera2?.stopStream()
+            if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
+        }
         onStreamDisconnected?.invoke("Falha de autenticação RTMP")
     }
 
