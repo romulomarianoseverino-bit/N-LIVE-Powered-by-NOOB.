@@ -26,6 +26,7 @@ import com.example.engine.AiCapabilityReport
 import com.example.engine.AudioEngineState
 import com.example.engine.GeneratedMetadataSuggestion
 import com.example.media.ClipExportState
+import com.example.media.LiveStreamEngine
 import com.example.media.LiveStreamTransportState
 import com.example.service.LiveStreamForegroundService
 import kotlinx.coroutines.Job
@@ -159,14 +160,22 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
                 chatPollingJob?.cancel()
                 chatPollingJob = null
-                val failedSession = current.copy(lifecycleState = StreamLifecycleState.ERROR.name)
-                repo.updateSession(failedSession)
-                _activeSession.value = failedSession
-                LiveStreamForegroundService.stop(app)
-                postFeedback(
-                    reason?.let { "Transmissão desconectada: $it" }
-                        ?: "A conexão com o servidor de transmissão foi encerrada."
-                )
+
+                if (reason == LiveStreamEngine.NOTIFICATION_STOP_REASON) {
+                    val endedSession = current.copy(lifecycleState = StreamLifecycleState.ENDED.name)
+                    repo.transitionYouTubeBroadcast(endedSession, StreamLifecycleState.ENDED)
+                    _activeSession.value = endedSession
+                    postFeedback("Transmissão encerrada pela notificação.")
+                } else {
+                    val failedSession = current.copy(lifecycleState = StreamLifecycleState.ERROR.name)
+                    repo.updateSession(failedSession)
+                    _activeSession.value = failedSession
+                    LiveStreamForegroundService.stop(app)
+                    postFeedback(
+                        reason?.let { "Transmissão desconectada: $it" }
+                            ?: "A conexão com o servidor de transmissão foi encerrada."
+                    )
+                }
             }
         }
 
@@ -231,9 +240,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 localRecPath = liveStreamEngine.state.value.localRecordingPath
                 if (started) {
-                    val connectingSession = preparingSession.copy(localRecordingPath = localRecPath)
-                    repo.updateSession(connectingSession)
-                    _activeSession.value = connectingSession
+                    val currentSession = _activeSession.value
+                    if (currentSession?.lifecycleState == StreamLifecycleState.PREPARING.name) {
+                        val connectingSession = currentSession.copy(localRecordingPath = localRecPath)
+                        repo.updateSession(connectingSession)
+                        _activeSession.value = connectingSession
+                    }
                     postFeedback("Solicitação enviada. Aguardando confirmação da conexão com o YouTube...")
                 } else {
                     val failedSession = preparingSession.copy(lifecycleState = StreamLifecycleState.ERROR.name)
