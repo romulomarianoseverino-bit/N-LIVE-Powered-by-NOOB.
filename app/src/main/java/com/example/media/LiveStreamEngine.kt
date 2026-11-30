@@ -119,15 +119,16 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             }
         }
 
+        _state.value = _state.value.copy(
+            isConnecting = true,
+            isStreaming = false,
+            isRecordingLocal = localPath != null,
+            localRecordingPath = localPath,
+            connectionMessage = recordingError ?: "Conectando ingestão YouTube RTMP..."
+        )
+
         return runCatching {
             cam.startStream(rtmpUrl)
-            _state.value = _state.value.copy(
-                isConnecting = true,
-                isStreaming = false,
-                isRecordingLocal = localPath != null,
-                localRecordingPath = localPath,
-                connectionMessage = recordingError ?: "Conectando ingestão YouTube RTMP..."
-            )
             true
         }.getOrElse { error ->
             if (localPath != null) runCatching { if (cam.isRecording) cam.stopRecord() }
