@@ -31,9 +31,9 @@ class ExampleRobolectricTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun `app name matches LivePulse Studio`() {
+    fun `app name matches N Live`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("LivePulse Studio", context.getString(R.string.app_name))
+        assertEquals("N Live", context.getString(R.string.app_name))
     }
 
     @Test
