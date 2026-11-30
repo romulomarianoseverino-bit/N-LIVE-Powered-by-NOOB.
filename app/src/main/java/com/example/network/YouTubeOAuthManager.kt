@@ -6,7 +6,7 @@ import androidx.activity.result.IntentSenderRequest
 import com.example.data.local.SecureTokenStore
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.auth.api.identity.RevokeAccessRequest
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.Dispatchers
@@ -34,10 +34,14 @@ class YouTubeOAuthManager(
         private const val ACCESS_TOKEN_LIFETIME_MS = 55L * 60L * 1000L
     }
 
-    private fun authorizationRequest(): AuthorizationRequest =
-        AuthorizationRequest.builder()
+    private fun authorizationRequest(forceAccountChooser: Boolean = false): AuthorizationRequest {
+        val builder = AuthorizationRequest.builder()
             .setRequestedScopes(YOUTUBE_SCOPES)
-            .build()
+        if (forceAccountChooser) {
+            builder.setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
+        }
+        return builder.build()
+    }
 
     /**
      * Starts Google's native account/consent flow. If authorization was already
@@ -52,7 +56,7 @@ class YouTubeOAuthManager(
         onFailure: (Throwable) -> Unit
     ) {
         Identity.getAuthorizationClient(activityContext)
-            .authorize(authorizationRequest())
+            .authorize(authorizationRequest(forceAccountChooser = true))
             .addOnSuccessListener { result ->
                 if (result.hasResolution()) {
                     val pendingIntent = result.pendingIntent
@@ -151,13 +155,16 @@ class YouTubeOAuthManager(
         }
 
     suspend fun disconnect() = withContext(Dispatchers.IO) {
-        runCatching {
-            Tasks.await(
-                Identity.getAuthorizationClient(context)
-                    .revokeAccess(RevokeAccessRequest.builder().build()),
-                30,
-                TimeUnit.SECONDS
-            )
+        val current = tokenStore.loadTokens()
+        if (current.accessToken.isNotBlank()) {
+            runCatching {
+                Tasks.await(
+                    Identity.getAuthorizationClient(context)
+                        .clearToken(ClearTokenRequest.builder().setToken(current.accessToken).build()),
+                    30,
+                    TimeUnit.SECONDS
+                )
+            }
         }
         tokenStore.clearTokens()
     }
