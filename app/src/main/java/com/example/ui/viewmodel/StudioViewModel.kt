@@ -134,6 +134,42 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
+        liveStreamEngine.onStreamConnected = {
+            viewModelScope.launch {
+                val current = _activeSession.value ?: return@launch
+                if (current.lifecycleState != StreamLifecycleState.PREPARING.name) return@launch
+
+                val liveSession = current.copy(
+                    localRecordingPath = liveStreamEngine.state.value.localRecordingPath,
+                    lifecycleState = StreamLifecycleState.LIVE.name
+                )
+                repo.transitionYouTubeBroadcast(liveSession, StreamLifecycleState.LIVE)
+                _activeSession.value = liveSession
+                startYouTubeChatPolling(liveSession)
+                postFeedback("Conexão confirmada: transmissão ao vivo no YouTube.")
+            }
+        }
+
+        liveStreamEngine.onStreamDisconnected = { reason ->
+            viewModelScope.launch {
+                val current = _activeSession.value ?: return@launch
+                if (current.lifecycleState != StreamLifecycleState.PREPARING.name &&
+                    current.lifecycleState != StreamLifecycleState.LIVE.name
+                ) return@launch
+
+                chatPollingJob?.cancel()
+                chatPollingJob = null
+                val failedSession = current.copy(lifecycleState = StreamLifecycleState.ERROR.name)
+                repo.updateSession(failedSession)
+                _activeSession.value = failedSession
+                LiveStreamForegroundService.stop(app)
+                postFeedback(
+                    reason?.let { "Transmissão desconectada: $it" }
+                        ?: "A conexão com o servidor de transmissão foi encerrada."
+                )
+            }
+        }
+
         audioEngine.onVoicePeakDetected = { peak ->
             val current = _activeSession.value
             if (current != null && current.lifecycleState == StreamLifecycleState.LIVE.name && preferences.value.autoHighlightDetection) {
@@ -175,7 +211,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 privacyStatus = privacyStatus,
                 thumbnailUri = thumbnailUri
             )
-            _activeSession.value = created
+            val preparingSession = created.copy(lifecycleState = StreamLifecycleState.PREPARING.name)
+            _activeSession.value = preparingSession
+            repo.updateSession(preparingSession)
 
             LiveStreamForegroundService.start(app, created.title, format.shortLabel)
 
@@ -193,13 +231,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 localRecPath = liveStreamEngine.state.value.localRecordingPath
                 if (started) {
-                    repo.transitionYouTubeBroadcast(created.copy(localRecordingPath = localRecPath), StreamLifecycleState.LIVE)
-                    _activeSession.value = created.copy(
-                        localRecordingPath = localRecPath,
-                        lifecycleState = StreamLifecycleState.LIVE.name
-                    )
-                    startYouTubeChatPolling(created)
-                    postFeedback("Transmissão ${format.shortLabel} iniciada no YouTube!")
+                    val connectingSession = preparingSession.copy(localRecordingPath = localRecPath)
+                    repo.updateSession(connectingSession)
+                    _activeSession.value = connectingSession
+                    postFeedback("Solicitação enviada. Aguardando confirmação da conexão com o YouTube...")
+                } else {
+                    val failedSession = preparingSession.copy(lifecycleState = StreamLifecycleState.ERROR.name)
+                    repo.updateSession(failedSession)
+                    _activeSession.value = failedSession
+                    LiveStreamForegroundService.stop(app)
+                    postFeedback(liveStreamEngine.state.value.connectionMessage)
                 }
             } else {
                 // Local studio capture mode when YouTube OAuth isn't connected yet
@@ -221,15 +262,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             chatPollingJob?.cancel()
             chatPollingJob = null
-            liveStreamEngine.stopAll()
-            LiveStreamForegroundService.stop(app)
 
             val current = _activeSession.value
             if (current != null) {
-                repo.transitionYouTubeBroadcast(current, StreamLifecycleState.ENDED)
-                _activeSession.value = current.copy(lifecycleState = StreamLifecycleState.ENDED.name)
+                val endedSession = current.copy(lifecycleState = StreamLifecycleState.ENDED.name)
+                _activeSession.value = endedSession
+                repo.transitionYouTubeBroadcast(endedSession, StreamLifecycleState.ENDED)
                 postFeedback("Transmissão encerrada e salva no histórico.")
             }
+
+            liveStreamEngine.stopAll()
+            LiveStreamForegroundService.stop(app)
         }
     }
 
