@@ -9,6 +9,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.LivePulseApplication
+import com.google.firebase.auth.FirebaseUser
 import com.example.data.local.BroadcastSessionEntity
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.HighlightMomentEntity
@@ -86,6 +87,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), QuotaUsageState())
 
     val accountState: StateFlow<YouTubeAccountState> = repo.accountState
+
+    private val _firebaseUser = MutableStateFlow(app.firebaseGoogleAuthManager.currentUser)
+    val firebaseUser: StateFlow<FirebaseUser?> = _firebaseUser.asStateFlow()
 
     val telemetry: StateFlow<HardwareTelemetry> = app.telemetryMonitor.observeTelemetry(3500L)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), app.telemetryMonitor.readSnapshot())
@@ -537,6 +541,32 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteMoment(id: Long) = viewModelScope.launch { repo.deleteMoment(id) }
     fun deleteClip(id: Long) = viewModelScope.launch { repo.deleteClip(id) }
     fun deletePublication(id: Long) = viewModelScope.launch { repo.deletePublication(id) }
+
+    fun signInWithGoogle(context: Context) {
+        viewModelScope.launch {
+            runCatching { app.firebaseGoogleAuthManager.signIn(context) }
+                .onSuccess { user ->
+                    _firebaseUser.value = user
+                    postFeedback("Login do aplicativo concluído com a conta Google.")
+                }
+                .onFailure { error ->
+                    postFeedback("Falha no login do aplicativo: ${error.localizedMessage ?: "tente novamente"}")
+                }
+        }
+    }
+
+    fun signOutGoogle(context: Context) {
+        viewModelScope.launch {
+            runCatching { app.firebaseGoogleAuthManager.signOut(context) }
+                .onSuccess {
+                    _firebaseUser.value = null
+                    postFeedback("Sessão do aplicativo encerrada. A autorização do YouTube permanece independente.")
+                }
+                .onFailure { error ->
+                    postFeedback("Não foi possível encerrar a sessão Google: ${error.localizedMessage ?: "erro desconhecido"}")
+                }
+        }
+    }
 
     fun connectYouTubeGoogle(
         activityContext: Context,
