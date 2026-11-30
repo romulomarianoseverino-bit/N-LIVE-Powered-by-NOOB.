@@ -34,11 +34,9 @@ class SecureTokenStore(context: Context) {
         require(tokens.accessToken.isNotBlank()) { "Token de acesso vazio; os tokens existentes foram preservados." }
 
         val encryptedAccess = encrypt(tokens.accessToken)
-        val encryptedRefresh = if (tokens.refreshToken.isNotBlank()) {
-            encrypt(tokens.refreshToken)
-        } else {
-            prefs.getString(KEY_REFRESH, null)
-        }
+        val encryptedRefresh = tokens.refreshToken
+            .takeIf { it.isNotBlank() }
+            ?.let(::encrypt)
 
         val editor = prefs.edit()
             .putString(KEY_ACCESS, encryptedAccess)
@@ -48,6 +46,8 @@ class SecureTokenStore(context: Context) {
 
         if (!encryptedRefresh.isNullOrBlank()) {
             editor.putString(KEY_REFRESH, encryptedRefresh)
+        } else {
+            editor.remove(KEY_REFRESH)
         }
 
         check(editor.commit()) { "Não foi possível salvar os tokens com segurança." }
