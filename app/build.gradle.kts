@@ -33,9 +33,9 @@ android {
     ?: throw GradleException("Chave permanente ausente: configure N_LIVE_STORE_PASSWORD.")
   val permanentKeyAlias = System.getenv("N_LIVE_KEY_ALIAS")
     ?: throw GradleException("Chave permanente ausente: configure N_LIVE_KEY_ALIAS.")
-  val permanentKeyPassword = System.getenv("N_LIVE_KEY_PASSWORD")
-    ?: System.getenv("KEY_PASSWORD")
-    ?: throw GradleException("Chave permanente ausente: configure N_LIVE_KEY_PASSWORD.")
+  // O proprietário confirmou que a senha da entrada privada é a mesma senha do keystore.
+  // Reutilizar a mesma variável evita divergência entre dois segredos duplicados no GitHub.
+  val permanentKeyPassword = permanentStorePassword
 
   if (!permanentKeystoreFile.isFile) {
     throw GradleException("Keystore permanente do N LIVE não encontrado: ${permanentKeystoreFile.absolutePath}")
