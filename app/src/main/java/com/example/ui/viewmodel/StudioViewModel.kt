@@ -537,26 +537,57 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteClip(id: Long) = viewModelScope.launch { repo.deleteClip(id) }
     fun deletePublication(id: Long) = viewModelScope.launch { repo.deletePublication(id) }
 
-    fun connectYouTubeOAuth(activityContext: Context) {
-        val clientId = preferences.value.youtubeOAuthClientId
-        val result = app.oauthManager.launchAuthorizationFlow(activityContext, clientId)
-        if (result.isFailure) {
-            postFeedback(result.exceptionOrNull()?.localizedMessage ?: "Configure o OAuth Client ID antes de conectar.")
+    fun connectYouTubeGoogle(
+        activityContext: Context,
+        launchResolution: (IntentSenderRequest) -> Unit
+    ) {
+        viewModelScope.launch {
+            // Explicit account switching revokes the previous grant so Google
+            // can present the account chooser again.
+            if (accountState.value.isConnected) {
+                runCatching { app.oauthManager.disconnect() }
+            }
+            app.oauthManager.launchAuthorizationFlow(
+                activityContext = activityContext,
+                onResolution = launchResolution,
+                onAuthorized = { accessToken ->
+                    viewModelScope.launch {
+                        val result = app.oauthManager.persistAccessToken(accessToken)
+                        repo.refreshAccountStateSync()
+                        result.fold(
+                            onSuccess = { tokens ->
+                                postFeedback("Conta Google conectada ao YouTube: ${tokens.channelTitle.ifBlank { "Canal autorizado" }}")
+                            },
+                            onFailure = { error ->
+                                postFeedback("Não foi possível concluir a conexão com o YouTube: ${error.localizedMessage ?: "erro desconhecido"}")
+                            }
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    postFeedback("Falha na autorização do Google: ${error.localizedMessage ?: "tente novamente"}")
+                }
+            )
         }
     }
 
-    fun handleOAuthIntent(intent: Intent?) {
-        val data = intent?.data ?: return
-        if (!data.toString().startsWith("com.aistudio.livepulsestudio.kxmpzq")) return
+    fun handleGoogleAuthorizationIntent(activityContext: Context, intent: Intent?) {
         viewModelScope.launch {
-            val res = app.oauthManager.handleAuthRedirect(intent)
+            val result = app.oauthManager.handleAuthorizationResult(activityContext, intent)
             repo.refreshAccountStateSync()
-            if (res.isSuccess) {
-                postFeedback("Conta YouTube conectada: ${res.getOrNull()?.channelTitle ?: "Canal autorizado"}")
-            } else {
-                postFeedback("Falha OAuth: ${res.exceptionOrNull()?.localizedMessage}")
-            }
+            result.fold(
+                onSuccess = { tokens ->
+                    postFeedback("Conta Google conectada ao YouTube: ${tokens.channelTitle.ifBlank { "Canal autorizado" }}")
+                },
+                onFailure = { error ->
+                    postFeedback("Não foi possível concluir a autorização: ${error.localizedMessage ?: "erro desconhecido"}")
+                }
+            )
         }
+    }
+
+    fun googleAuthorizationCancelled() {
+        postFeedback("A autorização do Google foi cancelada. Nenhuma alteração foi aplicada.")
     }
 
     fun disconnectYouTube() {
