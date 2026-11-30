@@ -54,14 +54,12 @@ jobs:
           N_LIVE_KEYSTORE_BASE64: ${{ secrets.N_LIVE_KEYSTORE_BASE64 }}
           N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
           N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
-          N_LIVE_KEY_PASSWORD: ${{ secrets.N_LIVE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
 
           test -n "${N_LIVE_KEYSTORE_BASE64:-}" || { echo "::error::O segredo N_LIVE_KEYSTORE_BASE64 está vazio ou indisponível."; exit 1; }
           test -n "${N_LIVE_STORE_PASSWORD:-}" || { echo "::error::O segredo N_LIVE_STORE_PASSWORD está vazio ou indisponível."; exit 1; }
           test -n "${N_LIVE_KEY_ALIAS:-}" || { echo "::error::O segredo N_LIVE_KEY_ALIAS está vazio ou indisponível."; exit 1; }
-          test -n "${N_LIVE_KEY_PASSWORD:-}" || { echo "::error::O segredo N_LIVE_KEY_PASSWORD está vazio ou indisponível."; exit 1; }
 
           KEYSTORE_PATH="$RUNNER_TEMP/n-live-release.jks"
           if ! printf '%s' "$N_LIVE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"; then
@@ -114,7 +112,7 @@ jobs:
               String path = System.getenv("KEYSTORE_FILE");
               String alias = System.getenv("N_LIVE_KEY_ALIAS");
               char[] storePassword = System.getenv("N_LIVE_STORE_PASSWORD").toCharArray();
-              char[] keyPassword = System.getenv("N_LIVE_KEY_PASSWORD").toCharArray();
+              char[] keyPassword = storePassword.clone();
               String[] types = {"PKCS12", "JKS"};
               Exception lastError = null;
 
@@ -159,7 +157,6 @@ jobs:
           N_LIVE_KEYSTORE_PATH: ${{ runner.temp }}/n-live-release.jks
           N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
           N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
-          N_LIVE_KEY_PASSWORD: ${{ secrets.N_LIVE_KEY_PASSWORD }}
         run: gradle --no-daemon testDebugUnitTest
 
       - name: Gerar APK de depuração
@@ -169,7 +166,6 @@ jobs:
           N_LIVE_KEYSTORE_PATH: ${{ runner.temp }}/n-live-release.jks
           N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
           N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
-          N_LIVE_KEY_PASSWORD: ${{ secrets.N_LIVE_KEY_PASSWORD }}
         run: gradle --no-daemon assembleDebug
 
       - name: Gerar APK de lançamento assinado
@@ -179,7 +175,6 @@ jobs:
           N_LIVE_KEYSTORE_PATH: ${{ runner.temp }}/n-live-release.jks
           N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
           N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
-          N_LIVE_KEY_PASSWORD: ${{ secrets.N_LIVE_KEY_PASSWORD }}
         run: gradle --no-daemon assembleRelease
 
       - name: Verificar certificado permanente dos APKs
