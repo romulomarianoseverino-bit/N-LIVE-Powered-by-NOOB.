@@ -145,10 +145,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     localRecordingPath = liveStreamEngine.state.value.localRecordingPath,
                     lifecycleState = StreamLifecycleState.LIVE.name
                 )
-                repo.transitionYouTubeBroadcast(liveSession, StreamLifecycleState.LIVE)
+                val transitionResult = repo.transitionYouTubeBroadcast(liveSession, StreamLifecycleState.LIVE)
                 _activeSession.value = liveSession
                 startYouTubeChatPolling(liveSession)
-                postFeedback("Conexão confirmada: transmissão ao vivo no YouTube.")
+                transitionResult.fold(
+                    onSuccess = {
+                        postFeedback("Conexão confirmada: transmissão ao vivo no YouTube.")
+                    },
+                    onFailure = { error ->
+                        postFeedback(
+                            "O envio RTMP foi conectado, mas o YouTube não confirmou a mudança para ao vivo: ${error.localizedMessage ?: "verifique o YouTube Studio"}."
+                        )
+                    }
+                )
             }
         }
 
