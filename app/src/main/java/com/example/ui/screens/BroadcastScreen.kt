@@ -87,7 +87,7 @@ fun BroadcastScreen(
     modifier: Modifier = Modifier
 ) {
     var title by rememberSaveable { mutableStateOf("Live Interativa com Chat") }
-    var description by rememberSaveable { mutableStateOf("Transmissão ao vivo gerenciada diretamente no celular pelo LivePulse Studio.") }
+    var description by rememberSaveable { mutableStateOf("Transmissão ao vivo gerenciada diretamente no celular pelo N Live.") }
     var selectedCategory by rememberSaveable { mutableStateOf("20" to "Jogos") }
     var selectedPrivacy by rememberSaveable { mutableStateOf("unlisted" to "Não listado") }
     var thumbnailUri by rememberSaveable { mutableStateOf<String?>(null) }
