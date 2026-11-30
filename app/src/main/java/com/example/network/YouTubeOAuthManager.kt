@@ -74,8 +74,14 @@ class YouTubeOAuthManager(
 
     suspend fun handleAuthRedirect(intent: Intent?): Result<SecureTokenStore.OAuthTokens> = withContext(Dispatchers.IO) {
         val uri = intent?.data ?: return@withContext Result.failure(IllegalStateException("URI de retorno OAuth ausente"))
-        if (!uri.toString().startsWith("com.aistudio.livepulsestudio.kxmpzq")) {
-            return@withContext Result.failure(IllegalStateException("URI não pertence ao fluxo OAuth"))
+        val expectedRedirect = Uri.parse(REDIRECT_URI)
+        if (
+            uri.scheme != expectedRedirect.scheme ||
+            uri.host != expectedRedirect.host ||
+            uri.path.orEmpty() != expectedRedirect.path.orEmpty() ||
+            uri.port != expectedRedirect.port
+        ) {
+            return@withContext Result.failure(IllegalStateException("URI não pertence exatamente ao fluxo OAuth"))
         }
         val error = uri.getQueryParameter("error")
         if (!error.isNullOrBlank()) {
@@ -85,12 +91,20 @@ class YouTubeOAuthManager(
             ?: return@withContext Result.failure(IllegalStateException("Código de autorização ausente"))
         val returnedState = uri.getQueryParameter("state")
         val expectedState = prefs.getString("state", null)
-        if (expectedState != null && returnedState != expectedState) {
-            return@withContext Result.failure(IllegalStateException("Validação de state OAuth falhou"))
+        if (expectedState.isNullOrBlank() || returnedState.isNullOrBlank() ||
+            !MessageDigest.isEqual(
+                expectedState.toByteArray(Charsets.UTF_8),
+                returnedState.toByteArray(Charsets.UTF_8)
+            )
+        ) {
+            return@withContext Result.failure(IllegalStateException("Validação de state OAuth falhou ou expirou"))
         }
         val verifier = prefs.getString("verifier", null)
+            ?.takeIf { it.isNotBlank() }
             ?: return@withContext Result.failure(IllegalStateException("Code verifier PKCE expirado"))
-        val clientId = prefs.getString("client_id", "") ?: ""
+        val clientId = prefs.getString("client_id", null)
+            ?.takeIf { it.isNotBlank() }
+            ?: return@withContext Result.failure(IllegalStateException("OAuth Client ID ausente; reinicie a conexão."))
 
         val form = FormBody.Builder()
             .add("code", code)
@@ -109,7 +123,12 @@ class YouTubeOAuthManager(
 
         val json = JSONObject(bodyStr)
         val accessToken = json.optString("access_token")
-        val refreshToken = json.optString("refresh_token")
+        if (accessToken.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("O Google não retornou um token de acesso válido."))
+        }
+        val refreshToken = json.optString("refresh_token").ifBlank {
+            tokenStore.loadTokens().refreshToken
+        }
         val expiresInSec = json.optLong("expires_in", 3600L)
         val expiresAt = System.currentTimeMillis() + expiresInSec * 1000L
 
@@ -129,7 +148,12 @@ class YouTubeOAuthManager(
             channelId = channelId,
             channelTitle = channelTitle
         )
-        tokenStore.saveTokens(tokens)
+        val saveResult = runCatching { tokenStore.saveTokens(tokens) }
+        if (saveResult.isFailure) {
+            return@withContext Result.failure(
+                saveResult.exceptionOrNull() ?: IllegalStateException("Não foi possível salvar os tokens com segurança.")
+            )
+        }
         prefs.edit().clear().apply()
         Result.success(tokens)
     }
