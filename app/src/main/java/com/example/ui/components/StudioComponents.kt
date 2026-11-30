@@ -81,7 +81,7 @@ fun StudioBannerHeader(
     ) {
         Image(
             painter = painterResource(id = R.drawable.img_studio_banner),
-            contentDescription = "Estúdio LivePulse",
+            contentDescription = "Estúdio N Live",
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
         )
