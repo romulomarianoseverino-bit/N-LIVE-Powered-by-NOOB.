@@ -22,23 +22,39 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
+  // Both APK variants MUST use the same permanent N LIVE signing identity.
+  // No generated Android debug key or fallback certificate is permitted.
+  val permanentKeystorePath = System.getenv("N_LIVE_KEYSTORE_PATH")
+    ?: System.getenv("KEYSTORE_PATH")
+    ?: "${rootDir}/my-upload-key.jks"
+  val permanentKeystoreFile = file(permanentKeystorePath)
+  val permanentStorePassword = System.getenv("N_LIVE_STORE_PASSWORD")
+    ?: System.getenv("STORE_PASSWORD")
+    ?: throw GradleException("Chave permanente ausente: configure N_LIVE_STORE_PASSWORD.")
+  val permanentKeyAlias = System.getenv("N_LIVE_KEY_ALIAS")
+    ?: throw GradleException("Chave permanente ausente: configure N_LIVE_KEY_ALIAS.")
+  val permanentKeyPassword = System.getenv("N_LIVE_KEY_PASSWORD")
+    ?: System.getenv("KEY_PASSWORD")
+    ?: throw GradleException("Chave permanente ausente: configure N_LIVE_KEY_PASSWORD.")
+
+  if (!permanentKeystoreFile.isFile) {
+    throw GradleException("Keystore permanente do N LIVE não encontrado: ${permanentKeystoreFile.absolutePath}")
+  }
+
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("N_LIVE_KEYSTORE_PATH")
-        ?: System.getenv("KEYSTORE_PATH")
-        ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("N_LIVE_STORE_PASSWORD") ?: System.getenv("STORE_PASSWORD")
-      keyAlias = System.getenv("N_LIVE_KEY_ALIAS") ?: "upload"
-      keyPassword = System.getenv("N_LIVE_KEY_PASSWORD") ?: System.getenv("KEY_PASSWORD")
+      storeFile = permanentKeystoreFile
+      storePassword = permanentStorePassword
+      keyAlias = permanentKeyAlias
+      keyPassword = permanentKeyPassword
     }
+    // Preserve the existing debug signing-config name for build tooling compatibility,
+    // but point it to the exact same permanent keystore and alias as release.
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      storeFile = permanentKeystoreFile
+      storePassword = permanentStorePassword
+      keyAlias = permanentKeyAlias
+      keyPassword = permanentKeyPassword
     }
   }
 
