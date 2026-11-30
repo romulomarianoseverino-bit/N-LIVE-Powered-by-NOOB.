@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.example.LivePulseApplication
 import com.example.MainActivity
 import com.example.R
 
@@ -23,6 +24,11 @@ class LiveStreamForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            (application as? LivePulseApplication)?.let { app ->
+                if (app::liveStreamEngine.isInitialized) {
+                    app.liveStreamEngine.stopAll()
+                }
+            }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
