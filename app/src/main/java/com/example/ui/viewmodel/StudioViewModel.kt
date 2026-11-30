@@ -543,11 +543,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         launchResolution: (IntentSenderRequest) -> Unit
     ) {
         viewModelScope.launch {
-            // Explicit account switching revokes the previous grant so Google
-            // can present the account chooser again.
-            if (accountState.value.isConnected) {
-                runCatching { app.oauthManager.disconnect() }
-            }
             app.oauthManager.launchAuthorizationFlow(
                 activityContext = activityContext,
                 onResolution = launchResolution,
