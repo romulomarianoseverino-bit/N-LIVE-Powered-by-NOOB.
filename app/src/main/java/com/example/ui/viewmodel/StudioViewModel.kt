@@ -163,7 +163,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
                 if (reason == LiveStreamEngine.NOTIFICATION_STOP_REASON) {
                     val endedSession = current.copy(lifecycleState = StreamLifecycleState.ENDED.name)
-                    repo.transitionYouTubeBroadcast(endedSession, StreamLifecycleState.ENDED)
+                    if (current.lifecycleState == StreamLifecycleState.LIVE.name) {
+                        repo.transitionYouTubeBroadcast(endedSession, StreamLifecycleState.ENDED)
+                    } else {
+                        repo.updateSession(endedSession)
+                    }
                     _activeSession.value = endedSession
                     postFeedback("Transmissão encerrada pela notificação.")
                 } else {
