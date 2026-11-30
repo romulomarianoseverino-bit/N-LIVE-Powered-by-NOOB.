@@ -76,7 +76,7 @@ class YouTubeOAuthManager(
                     }
                 }
             }
-            .addOnFailureListener(onFailure)
+            .addOnFailureListener { error -> onFailure(error) }
     }
 
     suspend fun handleAuthorizationResult(
