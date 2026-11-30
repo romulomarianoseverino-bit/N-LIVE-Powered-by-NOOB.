@@ -259,6 +259,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     privacyStatus = privacyStatus,
                     thumbnailUri = thumbnailUri
                 )
+                if (created.lifecycleState == StreamLifecycleState.ERROR.name) {
+                    _activeSession.value = created
+                    postFeedback("O YouTube não conseguiu preparar a transmissão. Nenhuma live foi iniciada; consulte os registros de diagnóstico.")
+                    return@launch
+                }
+
                 val preparingSession = created.copy(lifecycleState = StreamLifecycleState.PREPARING.name)
                 _activeSession.value = preparingSession
                 repo.updateSession(preparingSession)
