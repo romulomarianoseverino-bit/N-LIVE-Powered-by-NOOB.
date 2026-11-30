@@ -93,7 +93,11 @@ class YouTubeOAuthManager(
                 .getAuthorizationResultFromIntent(intent)
         }.getOrElse { return@withContext Result.failure(it) }
 
-        persistAccessToken(authorization.accessToken)
+        val accessToken = authorization.accessToken?.takeIf { it.isNotBlank() }
+            ?: return@withContext Result.failure(
+                IllegalStateException("O Google não retornou um token de acesso válido.")
+            )
+        persistAccessToken(accessToken)
     }
 
     suspend fun persistAccessToken(
