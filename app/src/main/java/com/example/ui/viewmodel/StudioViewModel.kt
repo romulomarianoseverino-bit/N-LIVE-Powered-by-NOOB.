@@ -173,13 +173,23 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
                 if (reason == LiveStreamEngine.NOTIFICATION_STOP_REASON) {
                     val endedSession = current.copy(lifecycleState = StreamLifecycleState.ENDED.name)
-                    if (current.lifecycleState == StreamLifecycleState.LIVE.name) {
+                    val transitionResult = if (current.lifecycleState == StreamLifecycleState.LIVE.name) {
                         repo.transitionYouTubeBroadcast(endedSession, StreamLifecycleState.ENDED)
                     } else {
                         repo.updateSession(endedSession)
+                        Result.success(Unit)
                     }
                     _activeSession.value = endedSession
-                    postFeedback("Transmissão encerrada pela notificação.")
+                    transitionResult.fold(
+                        onSuccess = {
+                            postFeedback("Transmissão encerrada pela notificação.")
+                        },
+                        onFailure = { error ->
+                            postFeedback(
+                                "A transmissão local foi interrompida pela notificação, mas o YouTube não confirmou o encerramento: ${error.localizedMessage ?: "verifique o YouTube Studio"}."
+                            )
+                        }
+                    )
                 } else {
                     val failedSession = current.copy(lifecycleState = StreamLifecycleState.ERROR.name)
                     repo.updateSession(failedSession)
