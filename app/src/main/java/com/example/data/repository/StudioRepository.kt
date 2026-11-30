@@ -221,7 +221,36 @@ class StudioRepository(
         return saved.copy(id = id)
     }
 
-    suspend fun transitionYouTubeBroadcast(session: BroadcastSessionEntity, targetState: StreamLifecycleState) {
+    suspend fun transitionYouTubeBroadcast(
+        session: BroadcastSessionEntity,
+        targetState: StreamLifecycleState
+    ): Result<Unit> {
+        val ytId = session.youtubeBroadcastId
+        val ytStatus = when (targetState) {
+            StreamLifecycleState.TESTING -> "testing"
+            StreamLifecycleState.LIVE -> "live"
+            StreamLifecycleState.ENDED -> "complete"
+            else -> null
+        }
+
+        val remoteResult = if (ytId.isNullOrBlank() || ytStatus == null) {
+            Result.success(Unit)
+        } else {
+            runCatching {
+                val prefs = prefsRepo.preferencesFlow.first()
+                val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId)
+                    ?: throw IllegalStateException("A autenticação do YouTube expirou. Reconecte a conta e tente encerrar novamente.")
+                val response = apiService.transitionBroadcast("Bearer $token", ytStatus, ytId)
+                if (!response.isSuccessful) {
+                    val detail = response.errorBody()?.string().orEmpty().take(500)
+                    throw IllegalStateException(
+                        "O YouTube recusou o encerramento da transmissão (HTTP ${response.code()})${if (detail.isBlank()) "" else ": $detail"}"
+                    )
+                }
+                prefsRepo.recordQuotaUsage(1)
+            }
+        }
+
         val updated = session.copy(
             lifecycleState = targetState.name,
             endedAtMs = if (targetState == StreamLifecycleState.ENDED) System.currentTimeMillis() else session.endedAtMs,
@@ -231,21 +260,10 @@ class StudioRepository(
         )
         dao.updateSession(updated)
 
-        val ytId = session.youtubeBroadcastId ?: return
-        val ytStatus = when (targetState) {
-            StreamLifecycleState.TESTING -> "testing"
-            StreamLifecycleState.LIVE -> "live"
-            StreamLifecycleState.ENDED -> "complete"
-            else -> return
+        remoteResult.onFailure {
+            logEvent("YouTubeAPI", "ERROR", "Não foi possível transicionar ${ytId ?: "sessão local"} para ${ytStatus ?: targetState.name}: ${it.localizedMessage}")
         }
-        val prefs = prefsRepo.preferencesFlow.first()
-        val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: return
-        runCatching {
-            apiService.transitionBroadcast("Bearer $token", ytStatus, ytId)
-            prefsRepo.recordQuotaUsage(1)
-        }.onFailure {
-            logEvent("YouTubeAPI", "WARN", "Não foi possível transicionar $ytId para $ytStatus: ${it.localizedMessage}")
-        }
+        return remoteResult
     }
 
     suspend fun updateSession(session: BroadcastSessionEntity) {
