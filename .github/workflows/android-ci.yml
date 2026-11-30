@@ -195,7 +195,7 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$APKSIGNER" || { echo "::error::apksigner não foi encontrado no Android SDK."; exit 1; }
 
-          EXPECTED_CERT="$(keytool -exportcert -rfc false -alias "$N_LIVE_KEY_ALIAS" -keystore "$N_LIVE_KEYSTORE_PATH" -storepass "$N_LIVE_STORE_PASSWORD" 2>/dev/null | sha256sum | awk '{print tolower($1)}')"
+          EXPECTED_CERT="$(keytool -exportcert -alias "$N_LIVE_KEY_ALIAS" -keystore "$N_LIVE_KEYSTORE_PATH" -storepass "$N_LIVE_STORE_PASSWORD" 2>/dev/null | sha256sum | awk '{print tolower($1)}')"
           test -n "$EXPECTED_CERT" || { echo "::error::Não foi possível calcular a impressão digital da chave permanente."; exit 1; }
 
           apk_cert_sha256() {
