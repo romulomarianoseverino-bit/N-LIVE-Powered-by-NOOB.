@@ -142,7 +142,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         }
     }
 
-    fun stopAll() {
+    fun stopAll(stoppedReason: String? = null) {
         val cam = rtmpCamera2
         runCatching {
             if (cam?.isRecording == true) cam.stopRecord()
@@ -155,6 +155,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             currentBitrateBps = 0L,
             connectionMessage = "Transmissão encerrada"
         )
+        if (stoppedReason != null) onStreamDisconnected?.invoke(stoppedReason)
     }
 
     fun release() {
@@ -234,5 +235,9 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
 
     override fun onAuthSuccess() {
         _state.value = _state.value.copy(connectionMessage = "Autenticação RTMP validada")
+    }
+
+    companion object {
+        const val NOTIFICATION_STOP_REASON = "Encerrada pela ação da notificação"
     }
 }
