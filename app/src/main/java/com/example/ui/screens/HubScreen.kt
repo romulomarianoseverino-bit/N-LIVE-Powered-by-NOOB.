@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,7 +35,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -304,8 +305,14 @@ private fun SettingsAndSecuritySubView(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var clientIdInput by remember(preferences.youtubeOAuthClientId) {
-        mutableStateOf(preferences.youtubeOAuthClientId)
+    val googleAuthLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            viewModel.handleGoogleAuthorizationIntent(context, result.data)
+        } else {
+            viewModel.googleAuthorizationCancelled()
+        }
     }
     var backupPreviewJson by remember { mutableStateOf<String?>(null) }
     var showImplementationReport by remember { mutableStateOf(false) }
@@ -328,20 +335,13 @@ private fun SettingsAndSecuritySubView(
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (accountState.isConnected) SignalEmerald else StudioAmber
                 )
-                OutlinedTextField(
-                    value = clientIdInput,
-                    onValueChange = {
-                        clientIdInput = it
-                        viewModel.updatePreferences { p -> p.copy(youtubeOAuthClientId = it) }
-                    },
-                    label = { Text("OAuth Client ID (Google Cloud Console)") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("oauth_client_id_input")
+                Text(
+                    text = "Entre com sua conta Google e autorize o acesso ao canal do YouTube. A seleção e a confirmação são feitas pela tela oficial do Google.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Redirect URI: com.aistudio.livepulsestudio.kxmpzq:/oauth2redirect • Tokens cifrados com Android Keystore AES-256-GCM.",
+                    text = "Tokens de acesso protegidos pelo Android Keystore AES-256-GCM. O Google renova a autorização quando necessário.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -352,15 +352,15 @@ private fun SettingsAndSecuritySubView(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { viewModel.connectYouTubeOAuth(context) },
+                        onClick = { viewModel.connectYouTubeGoogle(context) { request -> googleAuthLauncher.launch(request) } },
                         modifier = Modifier
                             .weight(1f)
                             .minimumInteractiveComponentSize()
-                            .testTag("connect_youtube_button")
+                            .testTag("connect_google_youtube_button")
                     ) {
                         Icon(Icons.Default.Key, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (accountState.isConnected) "Reconectar YouTube" else "Conectar YouTube")
+                        Text(if (accountState.isConnected) "Trocar conta Google" else "Entrar com Google")
                     }
                     if (accountState.isConnected) {
                         OutlinedButton(
