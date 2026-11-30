@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.BroadcastSessionEntity
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.HighlightMomentEntity
@@ -305,6 +306,7 @@ private fun SettingsAndSecuritySubView(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val firebaseUser by viewModel.firebaseUser.collectAsStateWithLifecycle()
     val googleAuthLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -329,14 +331,36 @@ private fun SettingsAndSecuritySubView(
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Integração Oficial YouTube (OAuth 2.0 PKCE)", style = MaterialTheme.typography.titleMedium)
+                Text("Conta Google do aplicativo", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = firebaseUser?.email?.let { "Autenticado no Firebase: $it" } ?: "Não conectado ao Firebase",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (firebaseUser != null) SignalEmerald else StudioAmber
+                )
+                Text(
+                    text = "Este login identifica você no N LIVE. Ele não concede acesso ao canal nem permissões do YouTube.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { viewModel.signInWithGoogle(context) },
+                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("firebase_google_sign_in_button")
+                    ) {
+                        Text(if (firebaseUser != null) "Trocar conta do aplicativo" else "Entrar com Google")
+                    }
+                    if (firebaseUser != null) {
+                        OutlinedButton(onClick = { viewModel.signOutGoogle(context) }) { Text("Sair") }
+                    }
+                }
+                Text("Autorização independente do YouTube (OAuth 2.0)", style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = accountState.statusMessage,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (accountState.isConnected) SignalEmerald else StudioAmber
                 )
                 Text(
-                    text = "Entre com sua conta Google e autorize o acesso ao canal do YouTube. A seleção e a confirmação são feitas pela tela oficial do Google.",
+                    text = "Depois do login no aplicativo, autorize separadamente o acesso ao canal do YouTube. A conta pode ser escolhida na tela oficial do Google.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -360,7 +384,7 @@ private fun SettingsAndSecuritySubView(
                     ) {
                         Icon(Icons.Default.Key, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (accountState.isConnected) "Trocar conta Google" else "Entrar com Google")
+                        Text(if (accountState.isConnected) "Trocar conta do YouTube" else "Autorizar canal do YouTube")
                     }
                     if (accountState.isConnected) {
                         OutlinedButton(
