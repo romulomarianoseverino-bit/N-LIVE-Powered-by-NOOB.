@@ -184,6 +184,7 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
     val aiCapability by viewModel.aiCapability.collectAsStateWithLifecycle()
 
     val isLive = activeSession?.lifecycleState == StreamLifecycleState.LIVE.name
+    val isPreparing = activeSession?.lifecycleState == StreamLifecycleState.PREPARING.name
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: ROUTE_BROADCAST
 
@@ -273,6 +274,7 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
                                 hasCameraMicPermissions = hasCameraMicPermissions,
                                 onRequestPermissions = requestAllRequiredPermissions,
                                 isLive = isLive,
+                                isPreparing = isPreparing,
                                 selectedFormat = selectedFormat,
                                 telemetry = telemetry,
                                 quota = quota,
