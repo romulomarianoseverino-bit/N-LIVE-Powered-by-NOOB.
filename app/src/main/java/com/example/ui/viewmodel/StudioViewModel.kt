@@ -307,15 +307,32 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             chatPollingJob = null
 
             val current = _activeSession.value
-            if (current != null) {
+            val transitionResult = if (current != null) {
                 val endedSession = current.copy(lifecycleState = StreamLifecycleState.ENDED.name)
                 _activeSession.value = endedSession
-                repo.transitionYouTubeBroadcast(endedSession, StreamLifecycleState.ENDED)
-                postFeedback("Transmissão encerrada e salva no histórico.")
+                runCatching {
+                    repo.transitionYouTubeBroadcast(endedSession, StreamLifecycleState.ENDED)
+                }.getOrElse { error ->
+                    Result.failure(error)
+                }
+            } else {
+                Result.success(Unit)
             }
 
+            // Always stop local capture/RTMP even if YouTube rejects the remote transition.
             liveStreamEngine.stopAll()
             LiveStreamForegroundService.stop(app)
+
+            transitionResult.fold(
+                onSuccess = {
+                    postFeedback("Transmissão encerrada no YouTube e salva no histórico.")
+                },
+                onFailure = { error ->
+                    postFeedback(
+                        "A transmissão local foi interrompida, mas o YouTube não confirmou o encerramento: ${error.localizedMessage ?: "erro desconhecido"}. Verifique o YouTube Studio."
+                    )
+                }
+            )
         }
     }
 
