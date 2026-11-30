@@ -221,6 +221,23 @@ class StudioRepository(
             null
         }?.takeIf { it.isSuccessful }?.body()
 
+        if (boundResp == null) {
+            val failedSession = BroadcastSessionEntity(
+                youtubeBroadcastId = broadcast.id,
+                youtubeStreamId = stream?.id,
+                format = format.name,
+                title = title,
+                description = description,
+                categoryId = categoryId,
+                privacyStatus = privacyStatus,
+                thumbnailUri = thumbnailUri,
+                lifecycleState = StreamLifecycleState.ERROR.name
+            )
+            val failedId = dao.insertSession(failedSession)
+            logEvent("YouTubeAPI", "ERROR", "O YouTube não confirmou o vínculo entre a transmissão e o fluxo RTMP.")
+            return failedSession.copy(id = failedId)
+        }
+
         val ingestion = stream?.cdn?.ingestionInfo
         val fullIngestUrl = if (!ingestion?.ingestionAddress.isNullOrBlank() && !ingestion?.streamName.isNullOrBlank()) {
             "${ingestion!!.ingestionAddress}/${ingestion.streamName}"
