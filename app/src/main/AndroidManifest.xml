@@ -48,7 +48,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="com.aistudio.livepulsestudio.kxmpzq"
-                    android:host="oauth2redirect" />
+                    android:path="/oauth2redirect" />
             </intent-filter>
         </activity>
 
