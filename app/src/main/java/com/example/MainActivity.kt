@@ -89,7 +89,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        studioViewModel.handleOAuthIntent(intent)
         setContent {
             val preferences by studioViewModel.preferences.collectAsStateWithLifecycle()
             LivePulseTheme(darkTheme = preferences.darkTheme) {
@@ -100,7 +99,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        studioViewModel.handleOAuthIntent(intent)
     }
 }
 
