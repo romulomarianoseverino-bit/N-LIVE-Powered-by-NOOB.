@@ -3,12 +3,15 @@ package com.example.service
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -22,19 +25,35 @@ class FloatingControlOverlay(
     private val stateProvider: () -> Triple<Boolean, Boolean, Boolean>
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val bubbleSize = dp(52)
+    private val bubble = FrameLayout(context).apply {
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xFFE53955.toInt())
+        }
+        clipToOutline = true
+        contentDescription = "Abrir controles do N LIVE"
+        isClickable = true
+        isFocusable = true
+        layoutParams = LinearLayout.LayoutParams(bubbleSize, bubbleSize)
+    }
+    private val fallbackLabel = TextView(context).apply {
+        text = "N"
+        setTextColor(0xFFFFFFFF.toInt())
+        textSize = 18f
+        gravity = Gravity.CENTER
+        layoutParams = FrameLayout.LayoutParams(-1, -1)
+    }
+    private val logoView = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        visibility = View.GONE
+        layoutParams = FrameLayout.LayoutParams(-1, -1)
+    }
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         setPadding(dp(6), dp(6), dp(6), dp(6))
-        background = rounded(0xEE20242B.toInt(), 24)
-    }
-    private val bubble = TextView(context).apply {
-        text = "N"
-        setTextColor(0xFFFFFFFF.toInt())
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        gravity = Gravity.CENTER
-        background = rounded(0xFFE53955.toInt(), 28)
-        layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+        background = rounded(0xEE20242B.toInt(), 18)
     }
     private val panel = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -59,15 +78,19 @@ class FloatingControlOverlay(
     private var expanded = false
 
     init {
+        bubble.addView(fallbackLabel)
+        bubble.addView(logoView)
         root.addView(bubble)
         panel.addView(recordButton)
         panel.addView(pauseButton)
         panel.addView(stopButton)
         root.addView(panel)
+
         bubble.setOnClickListener {
             expanded = !expanded
             panel.visibility = if (expanded) View.VISIBLE else View.GONE
             refresh()
+            root.post { keepWindowOnScreen() }
         }
         recordButton.setOnClickListener { onStartRecording(); refresh() }
         pauseButton.setOnClickListener {
@@ -78,12 +101,16 @@ class FloatingControlOverlay(
         stopButton.setOnClickListener { onStopRecording(); refresh() }
         installDrag()
         refresh()
+        loadSavedLogo()
     }
 
     fun show() {
         if (attached) return
-        windowManager.addView(root, params)
-        attached = true
+        runCatching {
+            windowManager.addView(root, params)
+            attached = true
+            root.post { keepWindowOnScreen() }
+        }
     }
 
     fun update() { if (attached) refresh() }
@@ -94,6 +121,19 @@ class FloatingControlOverlay(
         attached = false
     }
 
+    private fun loadSavedLogo() {
+        val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LOGO_URI, null)
+        if (saved.isNullOrBlank()) return
+        runCatching {
+            logoView.setImageURI(Uri.parse(saved))
+            if (logoView.drawable != null) {
+                logoView.visibility = View.VISIBLE
+                fallbackLabel.visibility = View.GONE
+            }
+        }
+    }
+
     private fun refresh() {
         val (recording, paused, streaming) = stateProvider()
         recordButton.text = if (recording) "Gravação ativa" else if (streaming) "Gravar vídeo" else "Aguardando captura"
@@ -102,7 +142,7 @@ class FloatingControlOverlay(
         pauseButton.isEnabled = recording
         stopButton.text = "Parar gravação"
         stopButton.isEnabled = recording
-        bubble.alpha = if (recording) 1f else 0.85f
+        bubble.alpha = if (recording) 1f else 0.9f
     }
 
     private fun installDrag() {
@@ -111,7 +151,8 @@ class FloatingControlOverlay(
         var initialX = 0
         var initialY = 0
         var moved = false
-        bubble.setOnTouchListener { _, event ->
+        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        bubble.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
@@ -124,24 +165,37 @@ class FloatingControlOverlay(
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - downX).toInt()
                     val dy = (event.rawY - downY).toInt()
-                    if (kotlin.math.abs(dx) > dp(4) || kotlin.math.abs(dy) > dp(4)) moved = true
-                    params.x = initialX + dx
-                    params.y = initialY + dy
-                    if (attached) runCatching { windowManager.updateViewLayout(root, params) }
+                    if (!moved && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) moved = true
+                    if (moved) {
+                        params.x = initialX + dx
+                        params.y = initialY + dy
+                        keepWindowOnScreen()
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) bubble.performClick()
+                    if (!moved) view.performClick()
                     true
                 }
+                MotionEvent.ACTION_CANCEL -> true
                 else -> true
             }
         }
     }
 
+    private fun keepWindowOnScreen() {
+        if (!attached) return
+        val metrics = context.resources.displayMetrics
+        val maxX = (metrics.widthPixels - root.width).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - root.height).coerceAtLeast(0)
+        params.x = params.x.coerceIn(0, maxX)
+        params.y = params.y.coerceIn(0, maxY)
+        runCatching { windowManager.updateViewLayout(root, params) }
+    }
+
     private fun makeButton() = TextView(context).apply {
         setTextColor(0xFFFFFFFF.toInt())
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        textSize = 14f
         gravity = Gravity.CENTER
         setPadding(dp(12), dp(10), dp(12), dp(10))
         background = rounded(0xFF343B46.toInt(), 12)
@@ -156,4 +210,9 @@ class FloatingControlOverlay(
     }
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val PREFS_NAME = "n_live_floating_controls"
+        private const val KEY_LOGO_URI = "bubble_logo_uri"
+    }
 }
