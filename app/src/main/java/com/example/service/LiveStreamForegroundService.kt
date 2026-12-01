@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.LivePulseApplication
@@ -34,6 +35,7 @@ class LiveStreamForegroundService : Service() {
             (application as? LivePulseApplication)?.let { app ->
                 app.liveStreamEngine.stopAll(LiveStreamEngine.NOTIFICATION_STOP_REASON)
             }
+            hideFloatingControls()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -74,6 +76,7 @@ class LiveStreamForegroundService : Service() {
             }
             pendingStart?.complete(true)
             pendingStart = null
+            showFloatingControlsIfAllowed()
         } catch (error: SecurityException) {
             Log.e(TAG, "Foreground service permission/security failure: " + error.message, error)
             pendingStart?.complete(false)
@@ -90,6 +93,39 @@ class LiveStreamForegroundService : Service() {
         return START_STICKY
     }
 
+    private var floatingControls: FloatingControlOverlay? = null
+
+    private fun showFloatingControlsIfAllowed() {
+        if (!Settings.canDrawOverlays(this)) return
+        val engine = (application as? LivePulseApplication)?.liveStreamEngine ?: return
+        if (floatingControls == null) {
+            floatingControls = FloatingControlOverlay(
+                context = this,
+                onPause = { engine.pauseLocalRecording(); floatingControls?.update() },
+                onResume = { engine.resumeLocalRecording(); floatingControls?.update() },
+                onStopRecording = {
+                    engine.stopLocalRecording()
+                    floatingControls?.update()
+                    if (!engine.state.value.isStreaming) {
+                        floatingControls?.hide()
+                        floatingControls = null
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
+                },
+                onStartRecording = { engine.startLocalRecordingWhileStreaming(System.currentTimeMillis()); floatingControls?.update() },
+                stateProvider = { Triple(engine.state.value.isRecordingLocal, engine.state.value.isRecordingPaused, engine.isScreenCaptureStreaming()) }
+            )
+        }
+        runCatching { floatingControls?.show() }
+            .onFailure { Log.e(TAG, "Unable to show floating controls", it) }
+    }
+
+    private fun hideFloatingControls() {
+        floatingControls?.hide()
+        floatingControls = null
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -98,6 +134,7 @@ class LiveStreamForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        hideFloatingControls()
         Log.w(TAG, "Foreground service destroyed")
         super.onDestroy()
     }
