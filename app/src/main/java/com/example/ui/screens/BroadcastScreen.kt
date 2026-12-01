@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -56,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.domain.model.StreamFormat
@@ -115,6 +119,24 @@ fun BroadcastScreen(
         if (uri != null) thumbnailUri = uri.toString()
     }
 
+    val context = LocalContext.current
+    val screenCaptureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val captureData = result.data
+        if (result.resultCode == Activity.RESULT_OK && captureData != null) {
+            viewModel.startOrPrepareBroadcast(
+                title = title,
+                description = description,
+                categoryId = selectedCategory.first,
+                privacyStatus = selectedPrivacy.first,
+                thumbnailUri = thumbnailUri,
+                screenCaptureResultCode = result.resultCode,
+                screenCaptureData = captureData
+            )
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -169,17 +191,31 @@ fun BroadcastScreen(
             )
         }
 
-        // Camera Preview + Transport Telemetry
-        LiveCameraPreviewBox(
-            hasPermissions = hasCameraMicPermissions,
-            format = selectedFormat,
-            isLive = isLive,
-            onRequestPermissions = onRequestPermissions,
-            onAttachOpenGlView = { view ->
-                viewModel.liveStreamEngine.attachPreview(view, selectedFormat)
-            },
-            onSwitchCamera = { viewModel.liveStreamEngine.switchCamera() }
-        )
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Captura de tela do celular",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "A tela inteira será transmitida, incluindo jogos e aplicativos. Ao iniciar, o Android exibirá a confirmação de compartilhamento. O áudio interno será capturado quando o aplicativo permitir.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = if (isLive) "Compartilhamento de tela ativo" else "A captura só começa depois da sua autorização.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isLive) SignalEmerald else TelemetryCyan
+                )
+            }
+        }
 
         // Live Transport & Audio Quick Status
         Card(
@@ -252,13 +288,8 @@ fun BroadcastScreen(
                     } else if (!isLive) {
                         Button(
                             onClick = {
-                                viewModel.startOrPrepareBroadcast(
-                                    title = title,
-                                    description = description,
-                                    categoryId = selectedCategory.first,
-                                    privacyStatus = selectedPrivacy.first,
-                                    thumbnailUri = thumbnailUri
-                                )
+                                val projectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = BroadcastCrimson),
                             modifier = Modifier
@@ -268,7 +299,7 @@ fun BroadcastScreen(
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Iniciar Live ${selectedFormat.shortLabel}")
+                            Text("Compartilhar tela e iniciar Live ${selectedFormat.shortLabel}")
                         }
                     } else {
                         Button(
