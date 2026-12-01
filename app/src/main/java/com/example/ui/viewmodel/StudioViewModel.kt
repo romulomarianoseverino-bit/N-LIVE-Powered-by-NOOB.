@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import android.provider.OpenableColumns
 import androidx.activity.result.IntentSenderRequest
 import androidx.lifecycle.AndroidViewModel
@@ -142,6 +143,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         liveStreamEngine.onStreamConnected = {
+            Log.i(DIAGNOSTIC_TAG, "ViewModel received stream-connected callback")
             viewModelScope.launch {
                 val current = _activeSession.value ?: return@launch
                 if (current.lifecycleState != StreamLifecycleState.PREPARING.name) return@launch
@@ -167,6 +169,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         liveStreamEngine.onStreamDisconnected = { reason ->
+            Log.w(DIAGNOSTIC_TAG, "ViewModel received stream-disconnected callback reason=${reason ?: "null"} lifecycle=${_activeSession.value?.lifecycleState}")
             viewModelScope.launch {
                 val current = _activeSession.value ?: return@launch
                 if (current.lifecycleState != StreamLifecycleState.PREPARING.name &&
@@ -274,12 +277,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 _activeSession.value = preparingSession
                 repo.updateSession(preparingSession)
 
+                Log.i(DIAGNOSTIC_TAG, "Preparing live service sessionId=${created.id} format=${format.shortLabel} hasIngestUrl=${!created.ingestUrl.isNullOrBlank()}")
                 LiveStreamForegroundService.start(app, created.title, format.shortLabel)
 
                 val prefs = preferences.value
                 val ingestUrl = created.ingestUrl
 
                 if (!ingestUrl.isNullOrBlank()) {
+                    Log.i(DIAGNOSTIC_TAG, "Starting RTMP engine sessionId=${created.id}")
                     val started = liveStreamEngine.startRtmpAndOptionalRecord(
                         rtmpUrl = ingestUrl,
                         format = format,
@@ -297,6 +302,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         }
                         postFeedback("Solicitação enviada. Aguardando confirmação da conexão com o YouTube...")
                     } else {
+                        Log.e(DIAGNOSTIC_TAG, "RTMP engine rejected start sessionId=${created.id} message=${liveStreamEngine.state.value.connectionMessage}")
                         val failedSession = preparingSession.copy(lifecycleState = StreamLifecycleState.ERROR.name)
                         repo.updateSession(failedSession)
                         _activeSession.value = failedSession
@@ -640,6 +646,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun dismissFeedback() {
         _feedbackBanner.value = null
+    }
+
+    private companion object {
+        const val DIAGNOSTIC_TAG = "NLiveStreamDiag"
     }
 
     private fun postFeedback(msg: String) {
