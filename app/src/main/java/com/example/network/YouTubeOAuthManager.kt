@@ -27,10 +27,9 @@ class YouTubeOAuthManager(
 ) {
     companion object {
         private val YOUTUBE_SCOPES = listOf(
-            // Gerenciar transmissões, canal e recursos do YouTube Data API.
-            Scope("https://www.googleapis.com/auth/youtube"),
-            // Mantido para as funções de envio de vídeos do aplicativo.
-            Scope("https://www.googleapis.com/auth/youtube.upload")
+            // Escopo de gerenciamento do YouTube usado pelas funções do canal,
+            // transmissões ao vivo, chat e envio de vídeos do aplicativo.
+            Scope("https://www.googleapis.com/auth/youtube")
         )
         private const val ACCESS_TOKEN_LIFETIME_MS = 55L * 60L * 1000L
     }
