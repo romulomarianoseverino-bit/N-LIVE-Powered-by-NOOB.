@@ -7,6 +7,7 @@
     <string name="nav_audio">Áudio</string>
     <string name="nav_clips">Cortes</string>
     <string name="nav_hub">Central</string>
+    <string name="nav_thumbnails">Capas</string>
 
     <!-- Notification Channels -->
     <string name="channel_live_service_name">Transmissão Ativa</string>
