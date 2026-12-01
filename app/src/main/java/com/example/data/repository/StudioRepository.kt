@@ -470,7 +470,7 @@ class StudioRepository(
             // questions/highlights made ordinary viewers' comments appear to be ignored.
             val shouldSpeak = prefs.ttsEnabled
 
-            if (shouldSpeak) {
+            if (shouldSpeak && dao.claimMessageForTts(messageId) > 0) {
                 ttsManager.applyConfig(prefs.ttsRate, prefs.ttsPitch, prefs.ttsVolume, prefs.ttsVoiceName)
                 ttsManager.enqueueMessage(
                     TtsQueueItem(
@@ -481,7 +481,6 @@ class StudioRepository(
                         includeOriginPrefix = prefs.ttsReadOriginPrefix
                     )
                 )
-                dao.markMessageReadByTts(messageId)
             }
 
             if (prefs.chatNotificationsEnabled &&
@@ -514,8 +513,8 @@ class StudioRepository(
         }
     }
 
-    suspend fun approveHeldMessageForTts(message: ChatMessageEntity) {
-        dao.updateMessageModeration(message.id, ModerationStatus.APPROVED.name, true)
+    suspend fun approveHeldMessageForTts(message: ChatMessageEntity): Boolean {
+        if (dao.approveMessageForTtsIfUnread(message.id) <= 0) return false
         val prefs = prefsRepo.preferencesFlow.first()
         val format = runCatching { StreamFormat.valueOf(message.originFormat) }.getOrDefault(StreamFormat.HORIZONTAL_16_9)
         ttsManager.applyConfig(prefs.ttsRate, prefs.ttsPitch, prefs.ttsVolume, prefs.ttsVoiceName)
@@ -528,6 +527,7 @@ class StudioRepository(
                 includeOriginPrefix = prefs.ttsReadOriginPrefix
             )
         )
+        return true
     }
 
     suspend fun recordHighlightMoment(
