@@ -178,7 +178,7 @@ class SmartTtsManager(context: Context) {
         if (next == null) return
 
         // Keep spoken output concise: do not announce format or "new message".
-        val cleanAuthor = next.author.trim().removePrefix("@").trim()
+        val cleanAuthor = next.author.trim().trimStart('@').trim()
         val spoken = if (cleanAuthor.isBlank()) next.message.trim() else "@$cleanAuthor falou: ${next.message.trim()}"
         _currentSpokenText.value = spoken
         val params = Bundle().apply {
