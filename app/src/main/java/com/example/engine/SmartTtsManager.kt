@@ -124,6 +124,15 @@ class SmartTtsManager(context: Context) {
         if (!paused && !_isSpeaking.value) speakNext()
     }
 
+    fun speakPreview(text: String = "Esta é a voz selecionada para o N LIVE.") {
+        val engine = tts ?: return
+        if (!_isReady.value) return
+        val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
+        val previewId = "n_live_voice_preview_${UUID.randomUUID()}"
+        _currentSpokenText.value = text
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, previewId)
+    }
+
     fun speakTestSample(originFormat: StreamFormat) {
         enqueueMessage(
             TtsQueueItem(
@@ -169,7 +178,8 @@ class SmartTtsManager(context: Context) {
         if (next == null) return
 
         // Keep spoken output concise: do not announce format or "new message".
-        val spoken = "@${next.author} falou: ${next.message}"
+        val cleanAuthor = next.author.trim().removePrefix("@").trim()
+        val spoken = if (cleanAuthor.isBlank()) next.message.trim() else "@$cleanAuthor falou: ${next.message.trim()}"
         _currentSpokenText.value = spoken
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
