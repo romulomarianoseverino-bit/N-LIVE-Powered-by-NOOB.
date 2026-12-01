@@ -197,15 +197,17 @@ jobs:
             local apk_path="$1"
             local output_file="$RUNNER_TEMP/apksigner-cert-output.txt"
             if ! "$APKSIGNER" verify --print-certs "$apk_path" >"$output_file" 2>&1; then
-              echo "::error::apksigner recusou o arquivo: $apk_path"
-              cat "$output_file"
+              echo "::error::apksigner recusou o arquivo: $apk_path" >&2
+              cat "$output_file" >&2
               return 1
             fi
+            # Extract the 32-byte SHA-256 fingerprint independent of apksigner's
+            # localized label/spacing. SHA-1 fingerprints are shorter and ignored.
             local digest
-            digest="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print tolower($2); exit }' "$output_file" | tr -d ':[:space:]')"
+            digest="$(grep -Eio '([0-9a-f]{2}:){31}[0-9a-f]{2}' "$output_file" | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]' || true)"
             if ! [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
-              echo "::error::Não foi possível extrair um SHA-256 válido do certificado de $apk_path."
-              cat "$output_file"
+              echo "::error::Não foi possível extrair um SHA-256 válido do certificado de $apk_path." >&2
+              cat "$output_file" >&2
               return 1
             fi
             printf '%s' "$digest"
