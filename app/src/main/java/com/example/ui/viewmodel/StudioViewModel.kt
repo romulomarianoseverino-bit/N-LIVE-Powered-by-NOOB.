@@ -100,6 +100,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val streamTransportState: StateFlow<LiveStreamTransportState> = liveStreamEngine.state
     val exportState: StateFlow<ClipExportState> = media3Processor.exportState
     val isTtsSpeaking: StateFlow<Boolean> = ttsManager.isSpeaking
+    val availableTtsVoices = ttsManager.availableVoices
     val ttsQueueSize: StateFlow<Int> = ttsManager.queueSize
 
     private val _selectedFormat = MutableStateFlow(StreamFormat.HORIZONTAL_16_9)
@@ -232,6 +233,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+    fun previewTtsVoice() { ttsManager.speakPreview() }
 
     fun selectFormat(format: StreamFormat) {
         val lifecycle = _activeSession.value?.lifecycleState
