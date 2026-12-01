@@ -109,7 +109,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             _state.value = _state.value.copy(connectionMessage = "Captura de vídeo não está preparada")
             return false
         }
-        val prepared = cam.prepareAudio(128 * 1000, 44_100, true) &&
+        val prepared = cam.prepareAudio(128 * 1000, 44_100, true, true, true) &&
             cam.prepareVideo(format.width, format.height, 30, bitrateKbps * 1000, 2)
         if (!prepared) {
             Log.e(TAG, "Encoder preparation failed width=${format.width} height=${format.height}")
@@ -313,11 +313,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             check(display.prepareVideo(format.width, format.height, 30, bitrateKbps * 1000, 0, dpi)) {
                 "O codificador não aceitou a resolução " + format.width + "x" + format.height
             }
-            val audioReady = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                display.prepareInternalAudio(128 * 1000, 44_100, true)
-            } else {
-                display.prepareAudio(128 * 1000, 44_100, true)
-            }
+            val audioReady = prepareScreenAudio(display)
             check(audioReady) { "Não foi possível preparar o áudio da captura de tela" }
 
             if (recordLocally) {
