@@ -56,9 +56,16 @@ class FloatingControlOverlay(
         background = rounded(0xEE20242B.toInt(), 18)
     }
     private val panel = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
         visibility = View.GONE
-        setPadding(dp(4), dp(4), dp(4), dp(2))
+        setPadding(dp(2), dp(4), dp(2), dp(2))
+        // Reserve a width that fits the display instead of letting fixed-size
+        // buttons push the floating window beyond the screen edge.
+        layoutParams = LinearLayout.LayoutParams(
+            (context.resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(240)),
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
     }
     private val recordButton = makeButton()
     private val pauseButton = makeButton()
@@ -195,12 +202,18 @@ class FloatingControlOverlay(
 
     private fun makeButton() = TextView(context).apply {
         setTextColor(0xFFFFFFFF.toInt())
-        textSize = 14f
+        textSize = 12f
         gravity = Gravity.CENTER
-        setPadding(dp(12), dp(10), dp(12), dp(10))
+        maxLines = 2
+        setPadding(dp(5), dp(9), dp(5), dp(9))
         background = rounded(0xFF343B46.toInt(), 12)
-        layoutParams = LinearLayout.LayoutParams(dp(176), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(4)
+        layoutParams = LinearLayout.LayoutParams(
+            0,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            1f
+        ).apply {
+            marginStart = dp(3)
+            marginEnd = dp(3)
         }
     }
 
