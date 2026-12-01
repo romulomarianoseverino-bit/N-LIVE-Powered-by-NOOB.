@@ -123,6 +123,24 @@ fun BroadcastScreen(
     }
 
     val context = LocalContext.current
+    var bubbleLogoUri by rememberSaveable {
+        mutableStateOf(context.getSharedPreferences("n_live_floating_controls", Context.MODE_PRIVATE)
+            .getString("bubble_logo_uri", null))
+    }
+    val bubbleLogoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            bubbleLogoUri = uri.toString()
+            context.getSharedPreferences("n_live_floating_controls", Context.MODE_PRIVATE)
+                .edit().putString("bubble_logo_uri", uri.toString()).apply()
+        }
+    }
     var hasOverlayPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -247,6 +265,58 @@ fun BroadcastScreen(
                     modifier = Modifier.fillMaxWidth().testTag("enable_floating_controls_button")
                 ) {
                     Text(if (hasOverlayPermission) "Bolinha flutuante autorizada" else "Ativar bolinha flutuante")
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AsyncImage(
+                        model = bubbleLogoUri,
+                        contentDescription = "Prévia da logo da bolinha flutuante",
+                        modifier = Modifier.size(54.dp).clip(RoundedCornerShape(50)),
+                        contentScale = ContentScale.Crop
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (bubbleLogoUri.isNullOrBlank()) "Logo padrão do N LIVE" else "Logo personalizada selecionada",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            text = "Escolha a imagem do seu canal para aparecer na bolinha.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            bubbleLogoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier.weight(1f).testTag("pick_floating_bubble_logo")
+                    ) {
+                        Icon(Icons.Default.Image, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (bubbleLogoUri == null) "Escolher logo" else "Trocar logo")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            bubbleLogoUri = null
+                            context.getSharedPreferences("n_live_floating_controls", Context.MODE_PRIVATE)
+                                .edit().remove("bubble_logo_uri").apply()
+                        },
+                        enabled = bubbleLogoUri != null,
+                        modifier = Modifier.weight(1f).testTag("reset_floating_bubble_logo")
+                    ) {
+                        Text("Restaurar N")
+                    }
                 }
             }
         }
