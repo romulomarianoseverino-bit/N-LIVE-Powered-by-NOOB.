@@ -123,9 +123,10 @@ fun BroadcastScreen(
     }
 
     val context = LocalContext.current
+    var hasOverlayPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) { /* Permission is rechecked by the foreground service at capture start. */ }
+    ) { hasOverlayPermission = Settings.canDrawOverlays(context) }
     val screenCaptureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -242,10 +243,10 @@ fun BroadcastScreen(
                             overlayPermissionLauncher.launch(permissionIntent)
                         }
                     },
-                    enabled = !Settings.canDrawOverlays(context),
+                    enabled = !hasOverlayPermission,
                     modifier = Modifier.fillMaxWidth().testTag("enable_floating_controls_button")
                 ) {
-                    Text(if (Settings.canDrawOverlays(context)) "Bolinha flutuante autorizada" else "Ativar bolinha flutuante")
+                    Text(if (hasOverlayPermission) "Bolinha flutuante autorizada" else "Ativar bolinha flutuante")
                 }
             }
         }
