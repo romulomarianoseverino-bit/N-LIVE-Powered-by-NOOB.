@@ -456,6 +456,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             if (rtmpDisplay?.isStreaming == true) rtmpDisplay?.stopStream()
             if (rtmpDisplay?.isRecording == true) rtmpDisplay?.stopRecord()
         }
+        if (rtmpDisplay != null) releaseScreenStream(rtmpDisplay)
         onStreamDisconnected?.invoke(reason)
     }
 
@@ -470,6 +471,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isConnecting = false,
             isStreaming = false,
             isRecordingLocal = false,
+            isRecordingPaused = false,
             localRecordingPath = null,
             currentBitrateBps = 0L,
             connectionMessage = "Desconectado do servidor RTMP"
@@ -488,6 +490,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isConnecting = false,
             isStreaming = false,
             isRecordingLocal = false,
+            isRecordingPaused = false,
             localRecordingPath = null,
             connectionMessage = "Erro de autenticação na chave de transmissão"
         )
