@@ -50,7 +50,7 @@ fun ThumbnailStudioScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var prompt by remember { mutableStateOf("") }
     var gallery by remember { mutableStateOf<List<File>>(emptyList()) }
-    var feedback by remember { mutableStateOf("As capas aprovadas ficarão salvas no aparelho, mesmo depois de fechar o N LIVE.") }
+    var feedback by remember { mutableStateOf("As capas aprovadas ficam salvas na galeria do N LIVE. Em Android 10 ou superior, também são copiadas para a galeria do celular.") }
 
     LaunchedEffect(context) {
         gallery = ThumbnailGalleryStore.listApproved(context)
