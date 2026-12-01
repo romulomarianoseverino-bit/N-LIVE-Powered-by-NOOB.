@@ -13,6 +13,7 @@ import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.library.base.recording.RecordController
 import com.pedro.library.generic.GenericStream
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
@@ -180,7 +181,10 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         val projection = manager.getMediaProjection(resultCode, resultData)
             ?: throw IllegalStateException("O Android não autorizou a captura da tela")
 
-        val stream = GenericStream(context, this, NoVideoSource(), MicrophoneSource())
+        val stream = GenericStream(context, this, NoVideoSource(), MicrophoneSource()).apply {
+            // MediaProjection may produce frames only when the display changes.
+            getGlInterface().setForceRender(true, 15)
+        }
         try {
             check(stream.prepareVideo(
                 format.width,
@@ -241,7 +245,9 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             val recDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
             check((recDir.exists() || recDir.mkdirs()) && recDir.isDirectory) { "Não foi possível criar a pasta de gravações" }
             val outFile = File(recDir, "screen_${sessionId}_${System.currentTimeMillis()}.mp4")
-            display.startRecord(outFile.absolutePath)
+            display.startRecord(outFile.absolutePath) { status ->
+                Log.d(TAG, "Screen-only recording status=$status")
+            }
             check(display.isRecording) { "O gravador não iniciou" }
             _state.value = _state.value.copy(isPreviewActive = false, isConnecting = false, isStreaming = false,
                 isRecordingLocal = true, localRecordingPath = outFile.absolutePath,
@@ -287,7 +293,9 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         if ((!dir.exists() && !dir.mkdirs()) || !dir.isDirectory) return null
         val file = File(dir, "live_screen_${sessionId}_${System.currentTimeMillis()}.mp4")
         return runCatching {
-            display.startRecord(file.absolutePath)
+            display.startRecord(file.absolutePath) { status ->
+                Log.d(TAG, "Floating screen recording status=$status")
+            }
             _state.value = _state.value.copy(isRecordingLocal = true, isRecordingPaused = false, localRecordingPath = file.absolutePath, connectionMessage = "Gravando vídeo da tela durante a live")
             file.absolutePath
         }.onFailure { Log.e(TAG, "Could not start local recording from floating controls", it) }.getOrNull()
@@ -352,8 +360,11 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 val recDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
                 if (!recDir.exists()) recDir.mkdirs()
                 val outFile = File(recDir, "screen_live_" + sessionId + "_" + System.currentTimeMillis() + ".mp4")
-                runCatching { display.startRecord(outFile.absolutePath) }
-                    .onSuccess {
+                runCatching {
+                    display.startRecord(outFile.absolutePath) { status ->
+                        Log.d(TAG, "Live screen recording status=$status")
+                    }
+                }.onSuccess {
                         _state.value = _state.value.copy(isRecordingLocal = true, localRecordingPath = outFile.absolutePath)
                     }
                     .onFailure { Log.e(TAG, "Local screen recording could not start", it) }
