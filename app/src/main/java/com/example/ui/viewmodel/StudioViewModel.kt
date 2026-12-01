@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.Manifest
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -246,6 +247,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         privacyStatus: String,
         thumbnailUri: String?
     ) {
+        // Camera and microphone are declared foreground-service types on Android 14+.
+        // Refuse to start the service unless their runtime permissions are already granted.
+        val cameraGranted = app.checkSelfPermission(Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val microphoneGranted = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!cameraGranted || !microphoneGranted) {
+            Log.w(DIAGNOSTIC_TAG, "Live start blocked: media permissions missing cameraGranted=$cameraGranted microphoneGranted=$microphoneGranted")
+            postFeedback("Antes de iniciar a live, autorize Câmera e Microfone na tela de prévia.")
+            return
+        }
+
         val lifecycle = _activeSession.value?.lifecycleState
         if (startRequestInProgress ||
             lifecycle == StreamLifecycleState.PREPARING.name ||
