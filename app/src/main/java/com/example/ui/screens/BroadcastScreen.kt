@@ -95,6 +95,7 @@ fun BroadcastScreen(
     var selectedCategory by rememberSaveable { mutableStateOf("20" to "Jogos") }
     var selectedPrivacy by rememberSaveable { mutableStateOf("unlisted" to "Não listado") }
     var thumbnailUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingScreenRecording by rememberSaveable { mutableStateOf(false) }
 
     var categoryExpanded by remember { mutableStateOf(false) }
     var privacyExpanded by remember { mutableStateOf(false) }
@@ -125,16 +126,17 @@ fun BroadcastScreen(
     ) { result ->
         val captureData = result.data
         if (result.resultCode == Activity.RESULT_OK && captureData != null) {
-            viewModel.startOrPrepareBroadcast(
-                title = title,
-                description = description,
-                categoryId = selectedCategory.first,
-                privacyStatus = selectedPrivacy.first,
-                thumbnailUri = thumbnailUri,
-                screenCaptureResultCode = result.resultCode,
-                screenCaptureData = captureData
-            )
+            if (pendingScreenRecording) {
+                viewModel.startScreenRecording(result.resultCode, captureData)
+            } else {
+                viewModel.startOrPrepareBroadcast(
+                    title = title, description = description, categoryId = selectedCategory.first,
+                    privacyStatus = selectedPrivacy.first, thumbnailUri = thumbnailUri,
+                    screenCaptureResultCode = result.resultCode, screenCaptureData = captureData
+                )
+            }
         }
+        pendingScreenRecording = false
     }
 
     Column(
@@ -205,7 +207,7 @@ fun BroadcastScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "A tela inteira será transmitida, incluindo jogos e aplicativos. Ao iniciar, o Android exibirá a confirmação de compartilhamento. O áudio interno será capturado quando o aplicativo permitir.",
+                    text = "Você pode transmitir a tela inteira ao vivo ou gravá-la e salvar o vídeo no aparelho, sem iniciar uma live. O Android solicitará autorização antes de cada captura. O áudio interno depende das permissões do aplicativo capturado.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -288,18 +290,34 @@ fun BroadcastScreen(
                     } else if (!isLive) {
                         Button(
                             onClick = {
+                                pendingScreenRecording = false
                                 val projectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                                 screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
                             },
+                            enabled = !transportState.isRecordingLocal,
                             colors = ButtonDefaults.buttonColors(containerColor = BroadcastCrimson),
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .testTag("start_live_button")
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("start_live_button")
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Compartilhar tela e iniciar Live ${selectedFormat.shortLabel}")
+                            Text("Iniciar Live")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (transportState.isRecordingLocal) viewModel.stopScreenRecording()
+                                else {
+                                    pendingScreenRecording = true
+                                    val projectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                    screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
+                                }
+                            },
+                            enabled = !isPreparing,
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("screen_record_button")
+                        ) {
+                            Icon(if (transportState.isRecordingLocal) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                                contentDescription = null, tint = if (transportState.isRecordingLocal) MaterialTheme.colorScheme.error else BroadcastCrimson)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (transportState.isRecordingLocal) "Parar gravação" else "Gravar tela")
                         }
                     } else {
                         Button(
