@@ -248,6 +248,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             screenMediaProjection = projection
             return stream
         } catch (error: Exception) {
+            screenMixAudioSource = null
             runCatching { stream.release() }
             runCatching { projection.stop() }
             throw error

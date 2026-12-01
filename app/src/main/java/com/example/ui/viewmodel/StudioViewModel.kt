@@ -303,10 +303,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
                 val prefs = preferences.value
                 liveStreamEngine.updateAudioMix(prefs.micVolume)
-                audioEngine.setLiveCaptureActive(true)
                 val ingestUrl = created.ingestUrl
 
                 if (!ingestUrl.isNullOrBlank()) {
+                    audioEngine.setLiveCaptureActive(true)
                     Log.i(DIAGNOSTIC_TAG, "Starting RTMP engine sessionId=${created.id}")
                     val started = liveStreamEngine.startScreenCaptureAndOptionalRecord(
                         rtmpUrl = ingestUrl,
