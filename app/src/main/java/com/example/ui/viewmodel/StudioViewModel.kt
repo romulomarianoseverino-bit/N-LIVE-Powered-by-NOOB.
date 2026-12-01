@@ -129,6 +129,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private var startRequestInProgress = false
 
     init {
+        // TTS comments are voice output too: lower the studio music while the voice is speaking.
+        viewModelScope.launch {
+            ttsManager.isSpeaking.collect { speaking ->
+                audioEngine.setExternalSpeechActive(speaking)
+            }
+        }
         viewModelScope.launch {
             preferences.collect { prefs ->
                 audioEngine.updatePreferences(
