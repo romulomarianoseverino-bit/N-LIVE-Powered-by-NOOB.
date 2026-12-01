@@ -130,6 +130,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private var startRequestInProgress = false
 
     init {
+        liveStreamEngine.onMicrophoneLevel = { rms -> audioEngine.updateLiveMicrophoneLevel(rms) }
         // TTS comments are voice output too: lower the studio music while the voice is speaking.
         viewModelScope.launch {
             ttsManager.isSpeaking.collect { speaking ->
@@ -145,6 +146,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     duckingFloor = prefs.duckingFloor,
                     vadSensitivity = prefs.vadSensitivity
                 )
+                liveStreamEngine.updateAudioMix(prefs.micVolume)
                 ttsManager.applyConfig(prefs.ttsRate, prefs.ttsPitch, prefs.ttsVolume, prefs.ttsVoiceName)
                 _aiCapability.value = repo.aiAnalyzer.probeDeviceCapability(app, prefs.aiExecutionMode)
             }
@@ -177,6 +179,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         liveStreamEngine.onStreamDisconnected = { reason ->
+            audioEngine.setLiveCaptureActive(false)
             Log.w(DIAGNOSTIC_TAG, "ViewModel received stream-disconnected callback reason=${reason ?: "null"} lifecycle=${_activeSession.value?.lifecycleState}")
             viewModelScope.launch {
                 val current = _activeSession.value ?: return@launch
@@ -299,6 +302,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 check(foregroundReady) { "O Android não permitiu iniciar o serviço de captura de tela em primeiro plano." }
 
                 val prefs = preferences.value
+                liveStreamEngine.updateAudioMix(prefs.micVolume)
+                audioEngine.setLiveCaptureActive(true)
                 val ingestUrl = created.ingestUrl
 
                 if (!ingestUrl.isNullOrBlank()) {
@@ -322,6 +327,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         }
                         postFeedback("Solicitação enviada. Aguardando confirmação da conexão com o YouTube...")
                     } else {
+                        audioEngine.setLiveCaptureActive(false)
                         Log.e(DIAGNOSTIC_TAG, "RTMP engine rejected start sessionId=${created.id} message=${liveStreamEngine.state.value.connectionMessage}")
                         val failedSession = preparingSession.copy(lifecycleState = StreamLifecycleState.ERROR.name)
                         repo.updateSession(failedSession)
@@ -343,6 +349,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     postFeedback("Sessão local ${format.shortLabel} ativa (conecte OAuth YouTube nas Configurações para transmitir ao vivo).")
                 }
             } catch (error: Exception) {
+                audioEngine.setLiveCaptureActive(false)
                 val current = _activeSession.value
                 if (current?.lifecycleState == StreamLifecycleState.PREPARING.name) {
                     val failedSession = current.copy(lifecycleState = StreamLifecycleState.ERROR.name)
@@ -373,10 +380,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 val format = _selectedFormat.value
                 val foregroundReady = LiveStreamForegroundService.start(app, "Gravação de tela do N LIVE", format.shortLabel, screenCapture = true).await()
                 check(foregroundReady) { "O Android não permitiu iniciar o serviço de gravação em primeiro plano." }
+                audioEngine.setLiveCaptureActive(true)
+                liveStreamEngine.updateAudioMix(preferences.value.micVolume)
                 val recordingPath = liveStreamEngine.startScreenRecordingOnly(format, System.currentTimeMillis(), resultCode, screenCaptureData)
                 check(!recordingPath.isNullOrBlank()) { liveStreamEngine.state.value.connectionMessage }
                 postFeedback("Gravação iniciada. O vídeo será salvo na pasta de gravações do N LIVE.")
             } catch (error: Exception) {
+                audioEngine.setLiveCaptureActive(false)
                 LiveStreamForegroundService.stop(app)
                 postFeedback("Não foi possível iniciar a gravação: ${error.localizedMessage ?: "erro inesperado"}.")
             } finally {
@@ -387,6 +397,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun stopScreenRecording() {
         val savedPath = liveStreamEngine.stopScreenRecordingOnly()
+        audioEngine.setLiveCaptureActive(false)
         LiveStreamForegroundService.stop(app)
         if (!savedPath.isNullOrBlank()) postFeedback("Gravação finalizada e salva em: Movies/recordings.")
         else postFeedback("Não havia uma gravação de tela ativa.")
@@ -411,6 +422,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
             // Always stop local capture/RTMP even if YouTube rejects the remote transition.
             liveStreamEngine.stopAll()
+            audioEngine.setLiveCaptureActive(false)
             LiveStreamForegroundService.stop(app)
 
             transitionResult.fold(

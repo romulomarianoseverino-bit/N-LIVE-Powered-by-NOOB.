@@ -68,6 +68,9 @@ class AudioStudioEngine(private val context: Context) {
     private var smoothedMusicGain = 0.65f
     private var assistedDuckApproved = false
     @Volatile private var externalSpeechActive = false
+    @Volatile private var liveCaptureActive = false
+    @Volatile private var liveVoiceActive = false
+    @Volatile private var lastLiveSpeechTimeMs = 0L
 
     init {
         startMixerEnvelopeLoop()
@@ -134,8 +137,32 @@ class AudioStudioEngine(private val context: Context) {
         )
     }
 
+    /** The RTMP mixer owns the microphone during a screen-capture session. */
+    fun setLiveCaptureActive(active: Boolean) {
+        liveCaptureActive = active
+        if (active) {
+            stopMicMonitoring()
+            liveVoiceActive = false
+        }
+    }
+
+    /** VAD from the microphone already mixed into RTMP; does not open another recorder. */
+    fun updateLiveMicrophoneLevel(rmsAmplitude: Float) {
+        val rms = rmsAmplitude.coerceIn(0f, 1f)
+        val db = if (rms > 0.00003f) 20.0 * log10(rms.toDouble()) else -90.0
+        val normalized = ((db + 55.0) / 55.0).toFloat().coerceIn(0f, 1f)
+        val threshold = (1.0f - (_state.value.vadSensitivity * 0.65f)) * 0.45f
+        val now = SystemClock.elapsedRealtime()
+        if (normalized >= threshold) lastLiveSpeechTimeMs = now
+        liveVoiceActive = (now - lastLiveSpeechTimeMs) < 850L
+    }
+
     @SuppressLint("MissingPermission")
     fun startMicMonitoring(): Boolean {
+        if (liveCaptureActive) {
+            _state.value = _state.value.copy(micCaptureActive = false, statusNote = "Durante a live, o microfone é capturado pelo mixer único da transmissão")
+            return false
+        }
         if (micJob?.isActive == true) return true
         val sampleRate = 16_000
         val minBuf = AudioRecord.getMinBufferSize(
@@ -320,8 +347,8 @@ class AudioStudioEngine(private val context: Context) {
                 val targetMusic = cur.musicTargetGain
                 val ttsSpeechActive = externalSpeechActive
                 val shouldDuck = when (cur.mode) {
-                    AudioControlMode.AUTOMATIC -> cur.isSpeechDetected || ttsSpeechActive
-                    AudioControlMode.ASSISTED -> (cur.isSpeechDetected && assistedDuckApproved) || ttsSpeechActive
+                    AudioControlMode.AUTOMATIC -> cur.isSpeechDetected || liveVoiceActive || ttsSpeechActive
+                    AudioControlMode.ASSISTED -> ((cur.isSpeechDetected || liveVoiceActive) && assistedDuckApproved) || ttsSpeechActive
                     AudioControlMode.MANUAL -> false
                 }
                 val desiredGain = if (shouldDuck) {
@@ -367,6 +394,8 @@ class AudioStudioEngine(private val context: Context) {
 
     fun release() {
         mixerLoopJob?.cancel()
+        liveCaptureActive = false
+        liveVoiceActive = false
         stopMicMonitoring()
         stopMusicTrack()
     }

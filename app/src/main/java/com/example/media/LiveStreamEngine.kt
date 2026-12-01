@@ -11,6 +11,7 @@ import com.example.domain.model.StreamFormat
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
+import com.pedro.encoder.input.audio.CustomAudioEffect
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.base.recording.RecordController
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import kotlin.math.sqrt
 
 data class LiveStreamTransportState(
     val isPreviewActive: Boolean = false,
@@ -42,6 +44,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     private var rtmpCamera2: RtmpCamera2? = null
     private var rtmpDisplay: GenericStream? = null
     private var screenMediaProjection: MediaProjection? = null
+    private var screenMixAudioSource: MixAudioSource? = null
+    @Volatile private var configuredMicrophoneGain = 0.9f
     private var attachedView: OpenGlView? = null
 
     private val _state = MutableStateFlow(LiveStreamTransportState())
@@ -49,6 +53,18 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
 
     var onStreamConnected: (() -> Unit)? = null
     var onStreamDisconnected: ((String?) -> Unit)? = null
+    var onMicrophoneLevel: ((Float) -> Unit)? = null
+
+    fun updateAudioMix(microphoneGain: Float) {
+        configuredMicrophoneGain = microphoneGain.coerceIn(0f, 1f)
+        screenMixAudioSource?.let { source ->
+            runCatching {
+                source.microphoneVolume = configuredMicrophoneGain
+                // Music gain is applied once by AudioStudioEngine before playback capture.
+                source.internalVolume = 1f
+            }.onFailure { Log.w(TAG, "Could not update live audio mix gain", it) }
+        }
+    }
 
     fun attachPreview(openGlView: OpenGlView, format: StreamFormat) {
         if (attachedView === openGlView && rtmpCamera2 != null) return
@@ -204,9 +220,30 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
 
             stream.changeVideoSource(ScreenSource(context, projection))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                stream.changeAudioSource(MixAudioSource(projection))
+                val mixSource = MixAudioSource(projection).apply {
+                    microphoneVolume = configuredMicrophoneGain
+                    // MediaPlayer is the sole music gain stage; do not attenuate playback twice.
+                    internalVolume = 1f
+                    setAudioEffect(object : CustomAudioEffect() {
+                        override fun process(pcmBuffer: ByteArray): ByteArray {
+                            var sumSquares = 0.0
+                            val sampleCount = pcmBuffer.size / 2
+                            var index = 0
+                            while (index + 1 < pcmBuffer.size) {
+                                val sample = ((pcmBuffer[index + 1].toInt() shl 8) or (pcmBuffer[index].toInt() and 0xff)).toShort().toInt()
+                                sumSquares += sample.toDouble() * sample.toDouble()
+                                index += 2
+                            }
+                            if (sampleCount > 0) onMicrophoneLevel?.invoke((sqrt(sumSquares / sampleCount) / 32768.0).toFloat())
+                            return pcmBuffer
+                        }
+                    })
+                }
+                stream.changeAudioSource(mixSource)
+                screenMixAudioSource = mixSource
             } else {
                 stream.changeAudioSource(MicrophoneSource())
+                screenMixAudioSource = null
             }
             screenMediaProjection = projection
             return stream
@@ -221,6 +258,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         runCatching { stream?.release() }
         runCatching { screenMediaProjection?.stop() }
         screenMediaProjection = null
+        if (rtmpDisplay === stream || stream == null) screenMixAudioSource = null
         if (rtmpDisplay === stream) rtmpDisplay = null
     }
 
