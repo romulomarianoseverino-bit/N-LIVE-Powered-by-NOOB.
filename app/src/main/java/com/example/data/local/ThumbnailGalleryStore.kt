@@ -110,17 +110,33 @@ object ThumbnailGalleryStore {
         val preferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val storedUri = preferences.getString(URI_PREFIX + fileName, null)
         val publicCopyDeleted = if (storedUri != null) {
-            runCatching {
-                appContext.contentResolver.delete(Uri.parse(storedUri), null, null) > 0
-            }.getOrDefault(false)
+            val uri = Uri.parse(storedUri)
+            val deleteCount = runCatching {
+                appContext.contentResolver.delete(uri, null, null)
+            }.getOrNull()
+            val rowStillExists = runCatching {
+                appContext.contentResolver.query(
+                    uri,
+                    arrayOf(MediaStore.Images.Media._ID),
+                    null,
+                    null,
+                    null
+                )?.use { cursor -> cursor.moveToFirst() } ?: true
+            }.getOrDefault(true)
+
+            // Do not remove the private approved copy if Android refused to delete
+            // the public copy. This keeps the user's approved image recoverable.
+            val removed = deleteCount != null && (deleteCount > 0 || !rowStillExists)
+            if (removed) preferences.edit().remove(URI_PREFIX + fileName).apply()
+            removed
         } else {
             true
         }
-        val privateCopyDeleted = File(galleryDirectory(appContext), fileName).delete()
-        if (privateCopyDeleted && publicCopyDeleted) {
-            preferences.edit().remove(URI_PREFIX + fileName).apply()
-        }
-        privateCopyDeleted && publicCopyDeleted
+        if (!publicCopyDeleted) return@withContext false
+
+        val privateFile = File(galleryDirectory(appContext), fileName)
+        val privateCopyDeleted = !privateFile.exists() || privateFile.delete()
+        privateCopyDeleted
     }
 
     private fun galleryDirectory(context: Context): File {
