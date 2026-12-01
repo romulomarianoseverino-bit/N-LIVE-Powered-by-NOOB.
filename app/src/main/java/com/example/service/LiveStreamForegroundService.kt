@@ -38,20 +38,20 @@ class LiveStreamForegroundService : Service() {
         }
 
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Transmissão ao Vivo Ativa"
+        val screenCapture = intent?.getBooleanExtra(EXTRA_SCREEN_CAPTURE, false) == true
         Log.i(TAG, "Starting foreground notification format=${intent?.getStringExtra(EXTRA_FORMAT) ?: "16:9"}")
         val formatLabel = intent?.getStringExtra(EXTRA_FORMAT) ?: "16:9"
         val notification = buildOngoingNotification(title, formatLabel)
 
-        // Android 11+ requires runtime camera/microphone permissions when those
-        // foreground-service types are declared. Validate again inside the service:
-        // the Activity-side check alone is not a sufficient crash barrier.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // Screen capture uses MediaProjection and Android's internal-audio playback capture.
+        // Camera permissions are not required for this source.
+        if (!screenCapture && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val cameraGranted = checkSelfPermission(android.Manifest.permission.CAMERA) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             val microphoneGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             if (!cameraGranted || !microphoneGranted) {
-                Log.e(TAG, "Foreground start rejected: cameraGranted=$cameraGranted microphoneGranted=$microphoneGranted")
+                Log.e(TAG, "Camera foreground start rejected: cameraGranted=$cameraGranted microphoneGranted=$microphoneGranted")
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
@@ -59,12 +59,12 @@ class LiveStreamForegroundService : Service() {
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val types = if (screenCapture) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                } else {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                } else {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
                 }
                 startForeground(NOTIFICATION_ID_LIVE, notification, types)
             } else {
@@ -132,6 +132,7 @@ class LiveStreamForegroundService : Service() {
         const val ACTION_STOP = "com.example.service.STOP_LIVE"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_FORMAT = "extra_format"
+        const val EXTRA_SCREEN_CAPTURE = "extra_screen_capture"
 
         fun ensureChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -173,11 +174,12 @@ class LiveStreamForegroundService : Service() {
             runCatching { nm.notify(notificationId, notif) }
         }
 
-        fun start(context: Context, title: String, formatLabel: String) {
+        fun start(context: Context, title: String, formatLabel: String, screenCapture: Boolean = false) {
             val intent = Intent(context, LiveStreamForegroundService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_FORMAT, formatLabel)
+                putExtra(EXTRA_SCREEN_CAPTURE, screenCapture)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
