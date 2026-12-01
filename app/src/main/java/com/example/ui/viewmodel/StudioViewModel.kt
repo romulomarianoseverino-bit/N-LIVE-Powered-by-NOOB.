@@ -348,6 +348,40 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun startScreenRecording(resultCode: Int, screenCaptureData: Intent) {
+        if (resultCode != android.app.Activity.RESULT_OK) {
+            postFeedback("A autorização para gravar a tela não foi concedida.")
+            return
+        }
+        if (startRequestInProgress || _activeSession.value?.lifecycleState == StreamLifecycleState.PREPARING.name ||
+            _activeSession.value?.lifecycleState == StreamLifecycleState.LIVE.name || liveStreamEngine.state.value.isRecordingLocal) {
+            postFeedback("Encerre a transmissão ou gravação atual antes de iniciar outra captura.")
+            return
+        }
+        startRequestInProgress = true
+        viewModelScope.launch {
+            try {
+                val format = _selectedFormat.value
+                val foregroundReady = LiveStreamForegroundService.start(app, "Gravação de tela do N LIVE", format.shortLabel, screenCapture = true).await()
+                check(foregroundReady) { "O Android não permitiu iniciar o serviço de gravação em primeiro plano." }
+                val recordingPath = liveStreamEngine.startScreenRecordingOnly(format, System.currentTimeMillis(), resultCode, screenCaptureData)
+                check(!recordingPath.isNullOrBlank()) { liveStreamEngine.state.value.connectionMessage }
+                postFeedback("Gravação iniciada. O vídeo será salvo na pasta de gravações do N LIVE.")
+            } catch (error: Exception) {
+                LiveStreamForegroundService.stop(app)
+                postFeedback("Não foi possível iniciar a gravação: ${error.localizedMessage ?: "erro inesperado"}.")
+            } finally {
+                startRequestInProgress = false
+            }
+        }
+    }
+
+    fun stopScreenRecording() {
+        val savedPath = liveStreamEngine.stopScreenRecordingOnly()
+        LiveStreamForegroundService.stop(app)
+        if (!savedPath.isNullOrBlank()) postFeedback("Gravação finalizada e salva em: Movies/recordings.")
+        else postFeedback("Não havia uma gravação de tela ativa.")
+    }
     fun endActiveBroadcast() {
         viewModelScope.launch {
             chatPollingJob?.cancel()
