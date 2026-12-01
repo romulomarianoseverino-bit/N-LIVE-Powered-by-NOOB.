@@ -42,17 +42,42 @@ class LiveStreamForegroundService : Service() {
         val formatLabel = intent?.getStringExtra(EXTRA_FORMAT) ?: "16:9"
         val notification = buildOngoingNotification(title, formatLabel)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            } else {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        // Android 11+ requires runtime camera/microphone permissions when those
+        // foreground-service types are declared. Validate again inside the service:
+        // the Activity-side check alone is not a sufficient crash barrier.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val cameraGranted = checkSelfPermission(android.Manifest.permission.CAMERA) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            val microphoneGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!cameraGranted || !microphoneGranted) {
+                Log.e(TAG, "Foreground start rejected: cameraGranted=$cameraGranted microphoneGranted=$microphoneGranted")
+                stopSelf(startId)
+                return START_NOT_STICKY
             }
-            startForeground(NOTIFICATION_ID_LIVE, notification, types)
-        } else {
-            startForeground(NOTIFICATION_ID_LIVE, notification)
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                }
+                startForeground(NOTIFICATION_ID_LIVE, notification, types)
+            } else {
+                startForeground(NOTIFICATION_ID_LIVE, notification)
+            }
+        } catch (error: SecurityException) {
+            Log.e(TAG, "Foreground service permission/security failure: " + error.message, error)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        } catch (error: IllegalArgumentException) {
+            Log.e(TAG, "Foreground service type/configuration failure: " + error.message, error)
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
         return START_STICKY
     }
