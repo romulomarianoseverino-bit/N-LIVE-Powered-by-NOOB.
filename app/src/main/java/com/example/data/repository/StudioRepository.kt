@@ -466,13 +466,9 @@ class StudioRepository(
 
         // Only approved messages may trigger TTS, notifications, or highlights
         if (analysis.moderationStatus == ModerationStatus.APPROVED) {
-            val shouldSpeak = prefs.ttsEnabled && (
-                !prefs.ttsOnlyImportantAndQuestions ||
-                    analysis.classification == MessageClassification.QUESTION ||
-                    analysis.classification == MessageClassification.IMPORTANT ||
-                    analysis.classification == MessageClassification.EVENT ||
-                    analysis.classification == MessageClassification.REACTION
-                )
+            // Read every message approved by moderation. Restricting TTS to
+            // questions/highlights made ordinary viewers' comments appear to be ignored.
+            val shouldSpeak = prefs.ttsEnabled
 
             if (shouldSpeak) {
                 ttsManager.applyConfig(prefs.ttsRate, prefs.ttsPitch, prefs.ttsVolume, prefs.ttsVoiceName)
