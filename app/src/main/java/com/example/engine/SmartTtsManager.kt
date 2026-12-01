@@ -56,8 +56,10 @@ class SmartTtsManager(context: Context) {
                 val engine = tts ?: return@TextToSpeech
                 val ptBr = Locale("pt", "BR")
                 val langRes = engine.setLanguage(ptBr)
+                // N LIVE must never silently fall back to English or European Portuguese.
+                // Keep the engine configured for Brazilian Portuguese only.
                 if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engine.setLanguage(Locale.getDefault())
+                    android.util.Log.w("NLiveTTS", "Português (Brasil) não está instalado/suportado neste mecanismo TTS.")
                 }
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
@@ -79,7 +81,10 @@ class SmartTtsManager(context: Context) {
                 })
                 val voices = runCatching {
                     engine.voices
-                        ?.filter { it.locale.language == "pt" || it.locale.language == "en" }
+                        ?.filter {
+                            it.locale.language.equals("pt", ignoreCase = true) &&
+                                it.locale.country.equals("BR", ignoreCase = true)
+                        }
                         ?.sortedBy { it.name }
                         ?: emptyList()
                 }.getOrDefault(emptyList())
@@ -98,7 +103,11 @@ class SmartTtsManager(context: Context) {
         tts?.setSpeechRate(rate)
         tts?.setPitch(pitch)
         if (voiceName.isNotBlank()) {
-            _availableVoices.value.firstOrNull { it.name == voiceName }?.let { v ->
+            _availableVoices.value.firstOrNull {
+                it.name == voiceName &&
+                    it.locale.language.equals("pt", ignoreCase = true) &&
+                    it.locale.country.equals("BR", ignoreCase = true)
+            }?.let { v ->
                 runCatching { tts?.voice = v }
             }
         }
