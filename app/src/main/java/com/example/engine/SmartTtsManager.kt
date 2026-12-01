@@ -29,6 +29,8 @@ class SmartTtsManager(context: Context) {
     private val acceptedMessageIds = LinkedHashSet<String>()
     private val acceptedSpeechFingerprints = LinkedHashMap<String, Long>()
     private val acceptedIdsLock = Any()
+    private val speechLock = Any()
+    private var activeUtteranceId: String? = null
 
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
@@ -64,20 +66,21 @@ class SmartTtsManager(context: Context) {
                 }
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        _isSpeaking.value = true
+                        val isCurrent = synchronized(speechLock) { utteranceId != null && utteranceId == activeUtteranceId }
+                        if (isCurrent) _isSpeaking.value = true
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        _isSpeaking.value = false
-                        _currentSpokenText.value = null
-                        if (!paused) speakNext()
+                        completeUtterance(utteranceId)
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        _isSpeaking.value = false
-                        _currentSpokenText.value = null
-                        if (!paused) speakNext()
+                        completeUtterance(utteranceId)
+                    }
+
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        completeUtterance(utteranceId)
                     }
                 })
                 val voices = runCatching {
@@ -94,6 +97,8 @@ class SmartTtsManager(context: Context) {
                 // Never let Android silently use an English or European Portuguese voice.
                 _isReady.value = langRes != TextToSpeech.LANG_MISSING_DATA &&
                     langRes != TextToSpeech.LANG_NOT_SUPPORTED && voices.isNotEmpty()
+                // Messages may have arrived while Android was still initializing TTS.
+                speakNext()
             }
         }
     }
@@ -141,7 +146,7 @@ class SmartTtsManager(context: Context) {
         if (queue.size >= 25) queue.poll()
         queue.offer(item)
         _queueSize.value = queue.size
-        if (!paused && !_isSpeaking.value) speakNext()
+        speakNext()
     }
 
     fun speakPreview(text: String = "Esta é a voz selecionada para o N LIVE.") {
@@ -165,6 +170,7 @@ class SmartTtsManager(context: Context) {
     }
 
     fun skipCurrent() {
+        synchronized(speechLock) { activeUtteranceId = null }
         tts?.stop()
         _isSpeaking.value = false
         _currentSpokenText.value = null
@@ -174,8 +180,10 @@ class SmartTtsManager(context: Context) {
     fun togglePause(): Boolean {
         paused = !paused
         if (paused) {
+            synchronized(speechLock) { activeUtteranceId = null }
             tts?.stop()
             _isSpeaking.value = false
+            _currentSpokenText.value = null
         } else {
             speakNext()
         }
@@ -185,30 +193,55 @@ class SmartTtsManager(context: Context) {
     fun clearQueue() {
         queue.clear()
         _queueSize.value = 0
+        synchronized(speechLock) { activeUtteranceId = null }
         tts?.stop()
         _isSpeaking.value = false
         _currentSpokenText.value = null
     }
 
+    private fun completeUtterance(utteranceId: String?) {
+        val completed = synchronized(speechLock) {
+            if (utteranceId == null || utteranceId != activeUtteranceId) {
+                false
+            } else {
+                activeUtteranceId = null
+                true
+            }
+        }
+        if (!completed) return
+        _isSpeaking.value = false
+        _currentSpokenText.value = null
+        if (!paused) speakNext()
+    }
+
     private fun speakNext() {
         val engine = tts ?: return
-        if (!_isReady.value || paused) return
-        val next = queue.poll()
+        val next = synchronized(speechLock) {
+            if (!_isReady.value || paused || activeUtteranceId != null) {
+                null
+            } else {
+                queue.poll()?.also { activeUtteranceId = it.id }
+            }
+        } ?: return
         _queueSize.value = queue.size
-        if (next == null) return
 
-        // Keep spoken output concise: do not announce format or "new message".
+        // Only one utterance can own the speech engine at a time. This avoids
+        // QUEUE_FLUSH racing with delayed Android onStart/onDone callbacks.
         val cleanAuthor = next.author.trim().trimStart('@').trim()
         val spoken = if (cleanAuthor.isBlank()) next.message.trim() else "@$cleanAuthor falou: ${next.message.trim()}"
         _currentSpokenText.value = spoken
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
         }
-        engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, params, next.id)
+        val result = runCatching {
+            engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, params, next.id)
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (result == TextToSpeech.ERROR) completeUtterance(next.id)
     }
 
     fun release() {
         queue.clear()
+        synchronized(speechLock) { activeUtteranceId = null }
         tts?.stop()
         tts?.shutdown()
         tts = null
