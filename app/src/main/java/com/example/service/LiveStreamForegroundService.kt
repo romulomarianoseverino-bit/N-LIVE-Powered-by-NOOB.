@@ -16,6 +16,8 @@ import com.example.LivePulseApplication
 import com.example.MainActivity
 import com.example.media.LiveStreamEngine
 import com.example.R
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 
 class LiveStreamForegroundService : Service() {
 
@@ -70,12 +72,18 @@ class LiveStreamForegroundService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID_LIVE, notification)
             }
+            pendingStart?.complete(true)
+            pendingStart = null
         } catch (error: SecurityException) {
             Log.e(TAG, "Foreground service permission/security failure: " + error.message, error)
+            pendingStart?.complete(false)
+            pendingStart = null
             stopSelf(startId)
             return START_NOT_STICKY
         } catch (error: IllegalArgumentException) {
             Log.e(TAG, "Foreground service type/configuration failure: " + error.message, error)
+            pendingStart?.complete(false)
+            pendingStart = null
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -133,6 +141,7 @@ class LiveStreamForegroundService : Service() {
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_FORMAT = "extra_format"
         const val EXTRA_SCREEN_CAPTURE = "extra_screen_capture"
+        @Volatile private var pendingStart: CompletableDeferred<Boolean>? = null
 
         fun ensureChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -174,18 +183,21 @@ class LiveStreamForegroundService : Service() {
             runCatching { nm.notify(notificationId, notif) }
         }
 
-        fun start(context: Context, title: String, formatLabel: String, screenCapture: Boolean = false) {
+        fun start(context: Context, title: String, formatLabel: String, screenCapture: Boolean = false): Deferred<Boolean> {
             val intent = Intent(context, LiveStreamForegroundService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_FORMAT, formatLabel)
                 putExtra(EXTRA_SCREEN_CAPTURE, screenCapture)
             }
+            val completion = CompletableDeferred<Boolean>()
+            pendingStart = completion
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
                 context.startService(intent)
             }
+            return completion
         }
 
         fun stop(context: Context) {
