@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Environment
+import android.media.MediaRecorder
+import com.pedro.encoder.input.sources.MediaProjectionHandler
+import com.pedro.encoder.input.sources.audio.MixAudioSource
 import android.util.Log
 import com.example.domain.model.StreamFormat
 import com.pedro.common.ConnectChecker
@@ -158,6 +161,31 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         }
     }
 
+    /**
+     * Captures device audio and microphone together for screen sessions.
+     * On Android 10+, both sources share the MediaProjection created by setIntentResult,
+     * avoiding a second projection/consent token. VOICE_COMMUNICATION plus platform
+     * echo cancellation/noise suppression improves voice clarity; it is not speaker
+     * identity isolation and cannot guarantee removal of nearby conversations.
+     */
+    private fun prepareScreenAudio(display: RtmpDisplay): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val projection = checkNotNull(MediaProjectionHandler.mediaProjection) {
+                "A autorização de captura de tela não disponibilizou a sessão de áudio"
+            }
+            display.changeAudioSource(
+                MixAudioSource(
+                    projection,
+                    microphoneAudioSource = MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                )
+            )
+            display.prepareAudio(128_000, 44_100, true, true, true)
+        } else {
+            // Android versions before 10 cannot capture internal app audio with this API.
+            display.prepareAudio(128_000, 44_100, true, true, true)
+        }
+    }
+
     /** Records the Android screen locally without starting an RTMP/YouTube broadcast. */
     fun startScreenRecordingOnly(format: StreamFormat, sessionId: Long, resultCode: Int, resultData: Intent): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
@@ -176,11 +204,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             check(display.prepareVideo(format.width, format.height, 30, 5_000_000, 0, dpi)) {
                 "O codificador não aceitou a resolução ${format.width}x${format.height}"
             }
-            val audioReady = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                display.prepareInternalAudio(128_000, 44_100, true)
-            } else {
-                display.prepareAudio(128_000, 44_100, true)
-            }
+            val audioReady = prepareScreenAudio(display)
             check(audioReady) { "Não foi possível preparar o áudio para a gravação" }
             val recDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
             check((recDir.exists() || recDir.mkdirs()) && recDir.isDirectory) { "Não foi possível criar a pasta de gravações" }
