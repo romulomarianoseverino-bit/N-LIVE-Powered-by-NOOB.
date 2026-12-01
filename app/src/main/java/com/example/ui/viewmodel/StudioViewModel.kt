@@ -245,15 +245,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         description: String,
         categoryId: String,
         privacyStatus: String,
-        thumbnailUri: String?
+        thumbnailUri: String?,
+        screenCaptureResultCode: Int,
+        screenCaptureData: Intent
     ) {
-        // Camera and microphone are declared foreground-service types on Android 14+.
-        // Refuse to start the service unless their runtime permissions are already granted.
-        val cameraGranted = app.checkSelfPermission(Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        val microphoneGranted = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!cameraGranted || !microphoneGranted) {
-            Log.w(DIAGNOSTIC_TAG, "Live start blocked: media permissions missing cameraGranted=$cameraGranted microphoneGranted=$microphoneGranted")
-            postFeedback("Antes de iniciar a live, autorize Câmera e Microfone na tela de prévia.")
+        if (screenCaptureResultCode != android.app.Activity.RESULT_OK) {
+            postFeedback("A autorização para compartilhar a tela não foi concedida.")
             return
         }
 
@@ -289,19 +286,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 repo.updateSession(preparingSession)
 
                 Log.i(DIAGNOSTIC_TAG, "Preparing live service sessionId=${created.id} format=${format.shortLabel} hasIngestUrl=${!created.ingestUrl.isNullOrBlank()}")
-                LiveStreamForegroundService.start(app, created.title, format.shortLabel)
+                LiveStreamForegroundService.start(app, created.title, format.shortLabel, screenCapture = true)
 
                 val prefs = preferences.value
                 val ingestUrl = created.ingestUrl
 
                 if (!ingestUrl.isNullOrBlank()) {
                     Log.i(DIAGNOSTIC_TAG, "Starting RTMP engine sessionId=${created.id}")
-                    val started = liveStreamEngine.startRtmpAndOptionalRecord(
+                    val started = liveStreamEngine.startScreenCaptureAndOptionalRecord(
                         rtmpUrl = ingestUrl,
                         format = format,
                         bitrateKbps = prefs.videoBitrateKbps,
                         recordLocally = prefs.localRecordingEnabled,
-                        sessionId = created.id
+                        sessionId = created.id,
+                        resultCode = screenCaptureResultCode,
+                        resultData = screenCaptureData
                     )
                     val localRecPath = liveStreamEngine.state.value.localRecordingPath
                     if (started) {
