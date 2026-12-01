@@ -45,8 +45,13 @@ interface StudioDao {
     @Query("UPDATE chat_messages SET moderationStatus = :status, readByTts = :readByTts WHERE id = :id")
     suspend fun updateMessageModeration(id: String, status: String, readByTts: Boolean)
 
-    @Query("UPDATE chat_messages SET readByTts = 1 WHERE id = :id")
-    suspend fun markMessageReadByTts(id: String)
+    // Atomically claim a message for TTS so concurrent approvals cannot enqueue it twice.
+    @Query("UPDATE chat_messages SET readByTts = 1 WHERE id = :id AND readByTts = 0")
+    suspend fun claimMessageForTts(id: String): Int
+
+    // Approval and TTS claim happen in one database write; repeated taps become no-ops.
+    @Query("UPDATE chat_messages SET moderationStatus = 'APPROVED', readByTts = 1 WHERE id = :id AND readByTts = 0")
+    suspend fun approveMessageForTtsIfUnread(id: String): Int
 
     @Query("DELETE FROM chat_messages WHERE sessionId = :sessionId")
     suspend fun clearSessionMessages(sessionId: Long)
