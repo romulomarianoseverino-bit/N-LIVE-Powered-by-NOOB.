@@ -1,11 +1,14 @@
 package com.example.media
 
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.Environment
 import android.util.Log
 import com.example.domain.model.StreamFormat
 import com.pedro.common.ConnectChecker
 import com.pedro.library.rtmp.RtmpCamera2
+import com.pedro.library.rtmp.RtmpDisplay
 import com.pedro.library.view.OpenGlView
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +32,7 @@ data class LiveStreamTransportState(
 class LiveStreamEngine(private val context: Context) : ConnectChecker {
 
     private var rtmpCamera2: RtmpCamera2? = null
+    private var rtmpDisplay: RtmpDisplay? = null
     private var attachedView: OpenGlView? = null
 
     private val _state = MutableStateFlow(LiveStreamTransportState())
@@ -153,10 +157,69 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         }
     }
 
+    /** Starts a real Android MediaProjection screen capture and sends it to RTMP. */
+    fun startScreenCaptureAndOptionalRecord(
+        rtmpUrl: String, format: StreamFormat, bitrateKbps: Int,
+        recordLocally: Boolean, sessionId: Long, resultCode: Int, resultData: Intent
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            _state.value = _state.value.copy(connectionMessage = "Captura de tela exige Android 5.0 ou superior")
+            return false
+        }
+        if (rtmpDisplay?.isStreaming == true || rtmpDisplay?.isRecording == true) {
+            _state.value = _state.value.copy(connectionMessage = "Já existe uma captura de tela ativa")
+            return false
+        }
+        val display = RtmpDisplay(context, false, this)
+        rtmpDisplay = display
+        return runCatching {
+            display.setIntentResult(resultCode, resultData)
+            val dpi = context.resources.displayMetrics.densityDpi
+            check(display.prepareVideo(format.width, format.height, 30, bitrateKbps * 1000, 0, dpi)) {
+                "O codificador não aceitou a resolução " + format.width + "x" + format.height
+            }
+            val audioReady = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                display.prepareInternalAudio(128 * 1000, 44_100, true)
+            } else {
+                display.prepareAudio(128 * 1000, 44_100, true)
+            }
+            check(audioReady) { "Não foi possível preparar o áudio da captura de tela" }
+
+            if (recordLocally) {
+                val recDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
+                if (!recDir.exists()) recDir.mkdirs()
+                val outFile = File(recDir, "screen_live_" + sessionId + "_" + System.currentTimeMillis() + ".mp4")
+                runCatching { display.startRecord(outFile.absolutePath) }
+                    .onSuccess {
+                        _state.value = _state.value.copy(isRecordingLocal = true, localRecordingPath = outFile.absolutePath)
+                    }
+                    .onFailure { Log.e(TAG, "Local screen recording could not start", it) }
+            }
+            _state.value = _state.value.copy(
+                isPreviewActive = false, isConnecting = true, isStreaming = false,
+                connectionMessage = "Capturando a tela do celular e conectando ao YouTube..."
+            )
+            display.startStream(rtmpUrl)
+            true
+        }.getOrElse { error ->
+            Log.e(TAG, "Screen capture start failed: " + error.localizedMessage, error)
+            runCatching { if (display.isRecording) display.stopRecord() }
+            runCatching { if (display.isStreaming) display.stopStream() }
+            rtmpDisplay = null
+            _state.value = _state.value.copy(
+                isConnecting = false, isStreaming = false, isRecordingLocal = false,
+                localRecordingPath = null,
+                connectionMessage = "Não foi possível iniciar a captura de tela: " + (error.localizedMessage ?: "erro desconhecido")
+            )
+            false
+        }
+    }
+
     fun stopAll(stoppedReason: String? = null) {
         val origin = Throwable().stackTrace.take(8).joinToString(" <- ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
         Log.w(TAG, "stopAll requested reason=${stoppedReason ?: "unspecified"} connecting=${_state.value.isConnecting} streaming=${_state.value.isStreaming} recording=${_state.value.isRecordingLocal} origin=$origin")
         val cam = rtmpCamera2
+        val display = rtmpDisplay
         _state.value = _state.value.copy(
             isConnecting = false,
             isStreaming = false,
@@ -167,6 +230,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         runCatching {
             if (cam?.isRecording == true) cam.stopRecord()
             if (cam?.isStreaming == true) cam.stopStream()
+            if (display?.isRecording == true) display.stopRecord()
+            if (display?.isStreaming == true) display.stopStream()
         }.onFailure { Log.e(TAG, "Error while stopping RootEncoder resources", it) }
         if (stoppedReason != null) onStreamDisconnected?.invoke(stoppedReason)
     }
@@ -176,6 +241,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         stopAll()
         runCatching { rtmpCamera2?.stopPreview() }
         rtmpCamera2 = null
+        rtmpDisplay = null
         attachedView = null
         _state.value = LiveStreamTransportState()
     }
@@ -212,6 +278,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         runCatching {
             if (rtmpCamera2?.isStreaming == true) rtmpCamera2?.stopStream()
             if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
+            if (rtmpDisplay?.isStreaming == true) rtmpDisplay?.stopStream()
+            if (rtmpDisplay?.isRecording == true) rtmpDisplay?.stopRecord()
         }
         onStreamDisconnected?.invoke(reason)
     }
