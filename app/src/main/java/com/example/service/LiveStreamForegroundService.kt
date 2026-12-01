@@ -47,15 +47,17 @@ class LiveStreamForegroundService : Service() {
         val formatLabel = intent?.getStringExtra(EXTRA_FORMAT) ?: "16:9"
         val notification = buildOngoingNotification(title, formatLabel)
 
-        // Screen capture uses MediaProjection and Android's internal-audio playback capture.
-        // Camera permissions are not required for this source.
-        if (!screenCapture && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val cameraGranted = checkSelfPermission(android.Manifest.permission.CAMERA) ==
+        // A screen broadcast that mixes microphone and device playback must run with
+        // both mediaProjection and microphone foreground-service types. Camera is only
+        // required for the camera source.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val cameraGranted = screenCapture ||
+                checkSelfPermission(android.Manifest.permission.CAMERA) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             val microphoneGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             if (!cameraGranted || !microphoneGranted) {
-                Log.e(TAG, "Camera foreground start rejected: cameraGranted=$cameraGranted microphoneGranted=$microphoneGranted")
+                Log.e(TAG, "Foreground start rejected: cameraGranted=$cameraGranted microphoneGranted=$microphoneGranted screenCapture=$screenCapture")
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
@@ -64,7 +66,8 @@ class LiveStreamForegroundService : Service() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val types = if (screenCapture) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                 } else {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
