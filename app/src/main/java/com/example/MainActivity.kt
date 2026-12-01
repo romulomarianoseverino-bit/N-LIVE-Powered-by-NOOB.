@@ -24,11 +24,13 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +68,7 @@ import com.example.ui.screens.BroadcastScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.ClipsAndPublishScreen
 import com.example.ui.screens.HubScreen
+import com.example.ui.screens.ThumbnailStudioScreen
 import com.example.ui.theme.LivePulseTheme
 import com.example.ui.viewmodel.StudioViewModel
 
@@ -74,6 +77,7 @@ const val ROUTE_CHAT = "chat"
 const val ROUTE_AUDIO = "audio"
 const val ROUTE_CLIPS = "clips"
 const val ROUTE_HUB = "hub"
+const val ROUTE_THUMBNAILS = "thumbnails"
 
 private data class StudioTab(
     val route: String,
@@ -114,7 +118,8 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
             StudioTab(ROUTE_CHAT, R.string.nav_chat, Icons.Filled.Forum, Icons.Outlined.Forum),
             StudioTab(ROUTE_AUDIO, R.string.nav_audio, Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq),
             StudioTab(ROUTE_CLIPS, R.string.nav_clips, Icons.Filled.ContentCut, Icons.Outlined.ContentCut),
-            StudioTab(ROUTE_HUB, R.string.nav_hub, Icons.Filled.Dashboard, Icons.Outlined.Dashboard)
+            StudioTab(ROUTE_HUB, R.string.nav_hub, Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
+            StudioTab(ROUTE_THUMBNAILS, R.string.nav_thumbnails, Icons.Filled.Image, Icons.Outlined.Image)
         )
     }
 
@@ -310,6 +315,9 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
                                 publications = publications,
                                 exportState = exportState
                             )
+                        }
+                        composable(ROUTE_THUMBNAILS) {
+                            ThumbnailStudioScreen()
                         }
                         composable(ROUTE_HUB) {
                             HubScreen(
