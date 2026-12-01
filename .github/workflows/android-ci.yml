@@ -201,7 +201,8 @@ jobs:
             fi
             sed -n '/Signer #1 certificate SHA-256 digest:/s/.*digest:[[:space:]]*//p' "$output_file" |
               tr -d ':[:space:]' |
-              grep -Eio '[0-9a-f]{64}'
+              grep -Eio '[0-9a-f]{64}' | head -n 1
+          }
 
           if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
             DEBUG_CERT="$(apk_cert_sha256 app/build/outputs/apk/debug/app-debug.apk)"
