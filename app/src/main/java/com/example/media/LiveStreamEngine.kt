@@ -20,6 +20,7 @@ data class LiveStreamTransportState(
     val isConnecting: Boolean = false,
     val isStreaming: Boolean = false,
     val isRecordingLocal: Boolean = false,
+    val isRecordingPaused: Boolean = false,
     val currentBitrateBps: Long = 0L,
     val localRecordingPath: String? = null,
     val connectionMessage: String = "Câmera pronta para transmissão"
@@ -200,6 +201,60 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             null
         }
     }
+
+    fun pauseLocalRecording(): Boolean {
+        return runCatching {
+            when {
+                rtmpDisplay?.isRecording == true -> rtmpDisplay?.pauseRecord()
+                rtmpCamera2?.isRecording == true -> rtmpCamera2?.pauseRecord()
+                else -> return false
+            }
+            _state.value = _state.value.copy(isRecordingPaused = true, connectionMessage = "Gravação pausada")
+            true
+        }.getOrDefault(false)
+    }
+
+    fun resumeLocalRecording(): Boolean {
+        return runCatching {
+            when {
+                rtmpDisplay?.isRecording == true -> rtmpDisplay?.resumeRecord()
+                rtmpCamera2?.isRecording == true -> rtmpCamera2?.resumeRecord()
+                else -> return false
+            }
+            _state.value = _state.value.copy(isRecordingPaused = false, connectionMessage = "Gravação em andamento")
+            true
+        }.getOrDefault(false)
+    }
+
+    fun startLocalRecordingWhileStreaming(sessionId: Long): String? {
+        val display = rtmpDisplay ?: return null
+        if (!display.isStreaming || display.isRecording) return null
+        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
+        if ((!dir.exists() && !dir.mkdirs()) || !dir.isDirectory) return null
+        val file = File(dir, "live_screen_${sessionId}_${System.currentTimeMillis()}.mp4")
+        return runCatching {
+            display.startRecord(file.absolutePath)
+            _state.value = _state.value.copy(isRecordingLocal = true, isRecordingPaused = false, localRecordingPath = file.absolutePath, connectionMessage = "Gravando vídeo da tela durante a live")
+            file.absolutePath
+        }.onFailure { Log.e(TAG, "Could not start local recording from floating controls", it) }.getOrNull()
+    }
+
+    fun stopLocalRecording(): String? {
+        val path = _state.value.localRecordingPath
+        return runCatching {
+            when {
+                rtmpDisplay?.isRecording == true -> rtmpDisplay?.stopRecord()
+                rtmpCamera2?.isRecording == true -> rtmpCamera2?.stopRecord()
+                else -> return null
+            }
+            val displayStillStreaming = rtmpDisplay?.isStreaming == true
+            if (!displayStillStreaming && rtmpDisplay != null) rtmpDisplay = null
+            _state.value = _state.value.copy(isRecordingLocal = false, isRecordingPaused = false, localRecordingPath = null, connectionMessage = if (displayStillStreaming) "Live ativa; gravação local encerrada" else "Gravação finalizada")
+            path
+        }.getOrElse { error -> Log.e(TAG, "Could not stop local recording", error); null }
+    }
+
+    fun isScreenCaptureStreaming(): Boolean = rtmpDisplay?.isStreaming == true
 
     fun stopScreenRecordingOnly(): String? {
         val display = rtmpDisplay ?: return null
