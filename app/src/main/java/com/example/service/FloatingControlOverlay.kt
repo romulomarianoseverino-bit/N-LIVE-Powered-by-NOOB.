@@ -67,6 +67,14 @@ class FloatingControlOverlay(
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
     }
+    private val toolbar = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        setPadding(dp(5), dp(4), dp(5), dp(4))
+        background = rounded(0xEE101319.toInt(), 28)
+    }
+    private val toolbarPauseButton = makeToolbarButton("Ⅱ")
+    private val toolbarToolsButton = makeToolbarButton("⚙")
     private val recordButton = makeButton()
     private val pauseButton = makeButton()
     private val stopButton = makeButton()
@@ -87,17 +95,31 @@ class FloatingControlOverlay(
     init {
         bubble.addView(fallbackLabel)
         bubble.addView(logoView)
-        root.addView(bubble)
+        toolbar.addView(toolbarPauseButton)
+        toolbar.addView(bubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize).apply { marginStart = dp(8); marginEnd = dp(8) })
+        toolbar.addView(toolbarToolsButton)
+        root.addView(toolbar)
         panel.addView(recordButton)
         panel.addView(pauseButton)
         panel.addView(stopButton)
         root.addView(panel)
 
+        toolbarToolsButton.setOnClickListener {
+            expanded = !expanded
+            panel.visibility = if (expanded) View.VISIBLE else View.GONE
+            refresh()
+            root.post { keepWindowOnScreen() }
+        }
         bubble.setOnClickListener {
             expanded = !expanded
             panel.visibility = if (expanded) View.VISIBLE else View.GONE
             refresh()
             root.post { keepWindowOnScreen() }
+        }
+        toolbarPauseButton.setOnClickListener {
+            val (recording, paused, _) = stateProvider()
+            if (recording && paused) onResume() else if (recording) onPause()
+            refresh()
         }
         recordButton.setOnClickListener { onStartRecording(); refresh() }
         pauseButton.setOnClickListener {
@@ -150,6 +172,8 @@ class FloatingControlOverlay(
         stopButton.text = "Parar gravação"
         stopButton.isEnabled = recording
         bubble.alpha = if (recording) 1f else 0.9f
+        toolbarPauseButton.text = if (paused) "▶" else "Ⅱ"
+        toolbarPauseButton.isEnabled = recording
     }
 
     private fun installDrag() {
@@ -198,6 +222,18 @@ class FloatingControlOverlay(
         params.x = params.x.coerceIn(0, maxX)
         params.y = params.y.coerceIn(0, maxY)
         runCatching { windowManager.updateViewLayout(root, params) }
+    }
+
+    private fun makeToolbarButton(symbol: String) = TextView(context).apply {
+        text = symbol
+        setTextColor(0xFFFFFFFF.toInt())
+        textSize = 22f
+        gravity = Gravity.CENTER
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        background = rounded(0xFF303640.toInt(), 24)
+        isClickable = true
+        isFocusable = true
+        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
     }
 
     private fun makeButton() = TextView(context).apply {
