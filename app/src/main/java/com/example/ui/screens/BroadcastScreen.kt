@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -121,6 +123,9 @@ fun BroadcastScreen(
     }
 
     val context = LocalContext.current
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { /* Permission is rechecked by the foreground service at capture start. */ }
     val screenCaptureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -216,6 +221,32 @@ fun BroadcastScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isLive) SignalEmerald else TelemetryCyan
                 )
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Controles flutuantes", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Ative a permissão para exibir uma bolinha móvel sobre outros aplicativos. Durante a captura, ela permite pausar, retomar e encerrar a gravação; durante a live, também permite começar uma gravação local.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (!Settings.canDrawOverlays(context)) {
+                            val permissionIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                            overlayPermissionLauncher.launch(permissionIntent)
+                        }
+                    },
+                    enabled = !Settings.canDrawOverlays(context),
+                    modifier = Modifier.fillMaxWidth().testTag("enable_floating_controls_button")
+                ) {
+                    Text(if (Settings.canDrawOverlays(context)) "Bolinha flutuante autorizada" else "Ativar bolinha flutuante")
+                }
             }
         }
 
