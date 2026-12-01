@@ -2,6 +2,7 @@ package com.example.media
 
 import android.content.Context
 import android.os.Environment
+import android.util.Log
 import com.example.domain.model.StreamFormat
 import com.pedro.common.ConnectChecker
 import com.pedro.library.rtmp.RtmpCamera2
@@ -94,10 +95,16 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         recordLocally: Boolean,
         sessionId: Long
     ): Boolean {
-        val cam = rtmpCamera2 ?: return false
+        Log.i(TAG, "startRtmp requested format=${format.shortLabel} bitrateKbps=$bitrateKbps recordLocally=$recordLocally sessionId=$sessionId cameraAttached=${rtmpCamera2 != null}")
+        val cam = rtmpCamera2 ?: run {
+            Log.e(TAG, "startRtmp aborted: encoder/camera instance is null")
+            _state.value = _state.value.copy(connectionMessage = "Captura de vídeo não está preparada")
+            return false
+        }
         val prepared = cam.prepareAudio(128 * 1000, 44_100, true) &&
             cam.prepareVideo(format.width, format.height, 30, bitrateKbps * 1000, 2)
         if (!prepared) {
+            Log.e(TAG, "Encoder preparation failed width=${format.width} height=${format.height}")
             _state.value = _state.value.copy(connectionMessage = "Codec incompatível com ${format.width}x${format.height}")
             return false
         }
@@ -128,9 +135,12 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         )
 
         return runCatching {
+            Log.i(TAG, "Calling RootEncoder startStream")
             cam.startStream(rtmpUrl)
+            Log.i(TAG, "RootEncoder startStream returned without synchronous exception")
             true
         }.getOrElse { error ->
+            Log.e(TAG, "startStream threw ${error.javaClass.simpleName}: ${error.localizedMessage}", error)
             if (localPath != null) runCatching { if (cam.isRecording) cam.stopRecord() }
             _state.value = _state.value.copy(
                 isConnecting = false,
@@ -144,6 +154,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     fun stopAll(stoppedReason: String? = null) {
+        val origin = Throwable().stackTrace.take(8).joinToString(" <- ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+        Log.w(TAG, "stopAll requested reason=${stoppedReason ?: "unspecified"} connecting=${_state.value.isConnecting} streaming=${_state.value.isStreaming} recording=${_state.value.isRecordingLocal} origin=$origin")
         val cam = rtmpCamera2
         _state.value = _state.value.copy(
             isConnecting = false,
@@ -155,11 +167,12 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         runCatching {
             if (cam?.isRecording == true) cam.stopRecord()
             if (cam?.isStreaming == true) cam.stopStream()
-        }
+        }.onFailure { Log.e(TAG, "Error while stopping RootEncoder resources", it) }
         if (stoppedReason != null) onStreamDisconnected?.invoke(stoppedReason)
     }
 
     fun release() {
+        Log.w(TAG, "release requested")
         stopAll()
         runCatching { rtmpCamera2?.stopPreview() }
         rtmpCamera2 = null
@@ -168,6 +181,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onConnectionStarted(url: String) {
+        Log.i(TAG, "RootEncoder callback: onConnectionStarted")
         _state.value = _state.value.copy(
             isConnecting = true,
             isStreaming = false,
@@ -176,6 +190,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onConnectionSuccess() {
+        Log.i(TAG, "RootEncoder callback: onConnectionSuccess")
         _state.value = _state.value.copy(
             isConnecting = false,
             isStreaming = true,
@@ -185,6 +200,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onConnectionFailed(reason: String) {
+        Log.e(TAG, "RootEncoder callback: onConnectionFailed reason=$reason")
         _state.value = _state.value.copy(
             isConnecting = false,
             isStreaming = false,
@@ -205,6 +221,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onDisconnect() {
+        Log.w(TAG, "RootEncoder callback: onDisconnect")
         val wasActive = _state.value.isConnecting || _state.value.isStreaming
         _state.value = _state.value.copy(
             isConnecting = false,
@@ -221,6 +238,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     override fun onAuthError() {
+        Log.e(TAG, "RootEncoder callback: onAuthError")
         _state.value = _state.value.copy(
             isConnecting = false,
             isStreaming = false,
@@ -240,6 +258,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     companion object {
+        private const val TAG = "NLiveStreamDiag"
         const val NOTIFICATION_STOP_REASON = "Encerrada pela ação da notificação"
     }
 }
