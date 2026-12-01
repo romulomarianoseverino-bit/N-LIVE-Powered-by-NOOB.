@@ -63,10 +63,10 @@ fun ThumbnailStudioScreen(modifier: Modifier = Modifier) {
             scope.launch {
                 val saved = ThumbnailGalleryStore.saveApproved(context, uri)
                 gallery = ThumbnailGalleryStore.listApproved(context)
-                feedback = if (saved != null) {
-                    "Imagem salva permanentemente na sua galeria."
-                } else {
-                    "Não foi possível salvar essa imagem. Tente selecionar outro arquivo."
+                feedback = when {
+                    saved == null -> "Não foi possível salvar a imagem. Nenhuma aprovação foi registrada."
+                    saved.savedToDeviceGallery -> "Capa aprovada e salva na galeria do N LIVE e na galeria de imagens do celular."
+                    else -> "Capa salva na galeria do N LIVE. Para exportar à galeria do celular, é necessária uma versão mais recente do Android."
                 }
             }
         }
@@ -166,9 +166,13 @@ fun ThumbnailStudioScreen(modifier: Modifier = Modifier) {
                                 androidx.compose.material3.IconButton(
                                     onClick = {
                                         scope.launch {
-                                            ThumbnailGalleryStore.delete(context, file.name)
+                                            val removed = ThumbnailGalleryStore.delete(context, file.name)
                                             gallery = ThumbnailGalleryStore.listApproved(context)
-                                            feedback = "Imagem removida da galeria."
+                                            feedback = if (removed) {
+                                                "Imagem removida das galerias."
+                                            } else {
+                                                "Não foi possível remover todas as cópias da imagem."
+                                            }
                                         }
                                     }
                                 ) {
