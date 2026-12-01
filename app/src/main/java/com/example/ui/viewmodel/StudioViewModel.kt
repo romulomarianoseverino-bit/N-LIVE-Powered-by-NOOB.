@@ -486,8 +486,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun approveHeldMessage(message: ChatMessageEntity) {
         viewModelScope.launch {
-            repo.approveHeldMessageForTts(message)
-            postFeedback("Mensagem liberada manualmente e enviada para leitura.")
+            val queued = repo.approveHeldMessageForTts(message)
+            postFeedback(
+                if (queued) "Mensagem liberada manualmente e enviada para leitura."
+                else "Essa mensagem já foi liberada ou enviada para leitura por voz."
+            )
         }
     }
 
