@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.LivePulseApplication
 import com.example.MainActivity
@@ -20,11 +21,14 @@ class LiveStreamForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Log.i(TAG, "Foreground service created")
         ensureChannels(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.i(TAG, "onStartCommand action=${intent?.action ?: "null"} startId=$startId flags=$flags")
         if (intent?.action == ACTION_STOP) {
+            Log.w(TAG, "Stop action received from notification/service command")
             (application as? LivePulseApplication)?.let { app ->
                 app.liveStreamEngine.stopAll(LiveStreamEngine.NOTIFICATION_STOP_REASON)
             }
@@ -34,6 +38,7 @@ class LiveStreamForegroundService : Service() {
         }
 
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Transmissão ao Vivo Ativa"
+        Log.i(TAG, "Starting foreground notification format=${intent?.getStringExtra(EXTRA_FORMAT) ?: "16:9"}")
         val formatLabel = intent?.getStringExtra(EXTRA_FORMAT) ?: "16:9"
         val notification = buildOngoingNotification(title, formatLabel)
 
@@ -53,6 +58,16 @@ class LiveStreamForegroundService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        Log.w(TAG, "Service onTaskRemoved: task removed; service will remain unless system stops it")
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        Log.w(TAG, "Foreground service destroyed")
+        super.onDestroy()
+    }
 
     private fun buildOngoingNotification(streamTitle: String, formatLabel: String): Notification {
         val openIntent = Intent(this, MainActivity::class.java)
@@ -84,6 +99,7 @@ class LiveStreamForegroundService : Service() {
     }
 
     companion object {
+        private const val TAG = "NLiveStreamDiag"
         const val CHANNEL_LIVE = "livepulse_live_channel"
         const val CHANNEL_ALERTS = "livepulse_alerts_channel"
         private const val NOTIFICATION_ID_LIVE = 4001
