@@ -157,6 +157,62 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         }
     }
 
+    /** Records the Android screen locally without starting an RTMP/YouTube broadcast. */
+    fun startScreenRecordingOnly(format: StreamFormat, sessionId: Long, resultCode: Int, resultData: Intent): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            _state.value = _state.value.copy(connectionMessage = "Gravação de tela exige Android 5.0 ou superior")
+            return null
+        }
+        if (rtmpDisplay?.isStreaming == true || rtmpDisplay?.isRecording == true || _state.value.isRecordingLocal) {
+            _state.value = _state.value.copy(connectionMessage = "Já existe uma captura ou gravação ativa")
+            return null
+        }
+        val display = RtmpDisplay(context, false, this)
+        rtmpDisplay = display
+        return runCatching {
+            display.setIntentResult(resultCode, resultData)
+            val dpi = context.resources.displayMetrics.densityDpi
+            check(display.prepareVideo(format.width, format.height, 30, 5_000_000, 0, dpi)) {
+                "O codificador não aceitou a resolução ${format.width}x${format.height}"
+            }
+            val audioReady = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                display.prepareInternalAudio(128_000, 44_100, true)
+            } else {
+                display.prepareAudio(128_000, 44_100, true)
+            }
+            check(audioReady) { "Não foi possível preparar o áudio para a gravação" }
+            val recDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
+            check((recDir.exists() || recDir.mkdirs()) && recDir.isDirectory) { "Não foi possível criar a pasta de gravações" }
+            val outFile = File(recDir, "screen_${sessionId}_${System.currentTimeMillis()}.mp4")
+            display.startRecord(outFile.absolutePath)
+            check(display.isRecording) { "O gravador não iniciou" }
+            _state.value = _state.value.copy(isPreviewActive = false, isConnecting = false, isStreaming = false,
+                isRecordingLocal = true, localRecordingPath = outFile.absolutePath,
+                connectionMessage = "Gravação da tela ativa (${format.shortLabel})")
+            outFile.absolutePath
+        }.getOrElse { error ->
+            Log.e(TAG, "Screen-only recording start failed: ${error.localizedMessage}", error)
+            runCatching { if (display.isRecording) display.stopRecord() }
+            runCatching { if (display.isStreaming) display.stopStream() }
+            rtmpDisplay = null
+            _state.value = _state.value.copy(isConnecting = false, isStreaming = false, isRecordingLocal = false,
+                localRecordingPath = null, connectionMessage = "Não foi possível gravar a tela: ${error.localizedMessage ?: "erro desconhecido"}")
+            null
+        }
+    }
+
+    fun stopScreenRecordingOnly(): String? {
+        val display = rtmpDisplay ?: return null
+        val savedPath = _state.value.localRecordingPath
+        runCatching {
+            if (display.isRecording) display.stopRecord()
+            if (display.isStreaming) display.stopStream()
+        }.onFailure { Log.e(TAG, "Screen recording stop failed", it) }
+        rtmpDisplay = null
+        _state.value = _state.value.copy(isConnecting = false, isStreaming = false, isRecordingLocal = false,
+            localRecordingPath = null, currentBitrateBps = 0L, connectionMessage = "Gravação da tela encerrada")
+        return savedPath
+    }
     /** Starts a real Android MediaProjection screen capture and sends it to RTMP. */
     fun startScreenCaptureAndOptionalRecord(
         rtmpUrl: String, format: StreamFormat, bitrateKbps: Int,
