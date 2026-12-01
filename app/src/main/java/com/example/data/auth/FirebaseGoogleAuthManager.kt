@@ -8,6 +8,7 @@ import androidx.credentials.GetCredentialRequest
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -16,11 +17,18 @@ import kotlinx.coroutines.tasks.await
 /** Google sign-in for the N LIVE app identity; YouTube OAuth remains a separate flow. */
 class FirebaseGoogleAuthManager(context: Context) {
     private val appContext = context.applicationContext
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+    // Firebase is initialized by its Android provider in the real app. Keep access lazy
+    // so Robolectric/unit-test processes without that provider can still construct the UI.
+    private val auth: FirebaseAuth? by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        FirebaseApp.getApps(appContext).firstOrNull()?.let { FirebaseAuth.getInstance(it) }
+    }
     private val credentialManager = CredentialManager.create(appContext)
 
     val currentUser: FirebaseUser?
-        get() = auth.currentUser
+        get() = auth?.currentUser
+
+    private fun requireAuth(): FirebaseAuth = auth
+        ?: throw IllegalStateException("O Firebase Authentication não foi inicializado neste dispositivo.")
 
     suspend fun signIn(context: Context): FirebaseUser {
         val googleIdOption = GetGoogleIdOption.Builder()
@@ -43,12 +51,12 @@ class FirebaseGoogleAuthManager(context: Context) {
 
         val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
         val firebaseCredential = GoogleAuthProvider.getCredential(googleCredential.idToken, null)
-        return auth.signInWithCredential(firebaseCredential).await().user
+        return requireAuth().signInWithCredential(firebaseCredential).await().user
             ?: throw IllegalStateException("O Firebase não retornou um usuário autenticado.")
     }
 
     suspend fun signOut(context: Context) {
-        auth.signOut()
+        auth?.signOut()
         credentialManager.clearCredentialState(ClearCredentialStateRequest())
     }
 }
