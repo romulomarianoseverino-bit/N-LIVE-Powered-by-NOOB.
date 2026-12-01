@@ -26,6 +26,8 @@ class SmartTtsManager(context: Context) {
     private val appContext = context.applicationContext
     private var tts: TextToSpeech? = null
     private val queue = ConcurrentLinkedQueue<TtsQueueItem>()
+    private val acceptedMessageIds = LinkedHashSet<String>()
+    private val acceptedIdsLock = Any()
 
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
@@ -103,14 +105,23 @@ class SmartTtsManager(context: Context) {
     }
 
     fun enqueueMessage(item: TtsQueueItem) {
-        if (queue.size >= 25) {
-            queue.poll()
+        // Chat polling and manual approval can race; accept each platform message only once.
+        val accepted = synchronized(acceptedIdsLock) {
+            if (item.id in acceptedMessageIds) {
+                false
+            } else {
+                acceptedMessageIds.add(item.id)
+                while (acceptedMessageIds.size > 500) {
+                    acceptedMessageIds.remove(acceptedMessageIds.first())
+                }
+                true
+            }
         }
+        if (!accepted) return
+        if (queue.size >= 25) queue.poll()
         queue.offer(item)
         _queueSize.value = queue.size
-        if (!paused && !_isSpeaking.value) {
-            speakNext()
-        }
+        if (!paused && !_isSpeaking.value) speakNext()
     }
 
     fun speakTestSample(originFormat: StreamFormat) {
@@ -157,14 +168,8 @@ class SmartTtsManager(context: Context) {
         _queueSize.value = queue.size
         if (next == null) return
 
-        val originText = if (next.includeOriginPrefix) {
-            when (next.originFormat) {
-                StreamFormat.HORIZONTAL_16_9 -> "Nova mensagem na live horizontal. "
-                StreamFormat.VERTICAL_9_16 -> "Nova mensagem na live vertical. "
-            }
-        } else ""
-
-        val spoken = "$originText${next.author} disse: ${next.message}"
+        // Keep spoken output concise: do not announce format or "new message".
+        val spoken = "@${next.author} falou: ${next.message}"
         _currentSpokenText.value = spoken
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
