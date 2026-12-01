@@ -67,6 +67,7 @@ class AudioStudioEngine(private val context: Context) {
     private var lastVoicePeakEventMs = 0L
     private var smoothedMusicGain = 0.65f
     private var assistedDuckApproved = false
+    @Volatile private var externalSpeechActive = false
 
     init {
         startMixerEnvelopeLoop()
@@ -119,6 +120,11 @@ class AudioStudioEngine(private val context: Context) {
             )
         }
         applyPlayerVolume(clamped)
+    }
+
+    /** Marks app-generated speech (for example chat TTS) so the studio music ducks too. */
+    fun setExternalSpeechActive(active: Boolean) {
+        externalSpeechActive = active
     }
 
     fun approveAssistedDucking(approve: Boolean) {
@@ -312,9 +318,10 @@ class AudioStudioEngine(private val context: Context) {
             while (isActive) {
                 val cur = _state.value
                 val targetMusic = cur.musicTargetGain
+                val ttsSpeechActive = externalSpeechActive
                 val shouldDuck = when (cur.mode) {
-                    AudioControlMode.AUTOMATIC -> cur.isSpeechDetected
-                    AudioControlMode.ASSISTED -> cur.isSpeechDetected && assistedDuckApproved
+                    AudioControlMode.AUTOMATIC -> cur.isSpeechDetected || ttsSpeechActive
+                    AudioControlMode.ASSISTED -> (cur.isSpeechDetected && assistedDuckApproved) || ttsSpeechActive
                     AudioControlMode.MANUAL -> false
                 }
                 val desiredGain = if (shouldDuck) {
