@@ -27,6 +27,7 @@ class SmartTtsManager(context: Context) {
     private var tts: TextToSpeech? = null
     private val queue = ConcurrentLinkedQueue<TtsQueueItem>()
     private val acceptedMessageIds = LinkedHashSet<String>()
+    private val acceptedSpeechFingerprints = LinkedHashMap<String, Long>()
     private val acceptedIdsLock = Any()
 
     private val _isReady = MutableStateFlow(false)
@@ -90,7 +91,9 @@ class SmartTtsManager(context: Context) {
                 }.getOrDefault(emptyList())
                 _availableVoices.value = voices
                 applyConfig(rate, pitch, volume, selectedVoiceName)
-                _isReady.value = true
+                // Never let Android silently use an English or European Portuguese voice.
+                _isReady.value = langRes != TextToSpeech.LANG_MISSING_DATA &&
+                    langRes != TextToSpeech.LANG_NOT_SUPPORTED && voices.isNotEmpty()
             }
         }
     }
@@ -115,13 +118,21 @@ class SmartTtsManager(context: Context) {
 
     fun enqueueMessage(item: TtsQueueItem) {
         // Chat polling and manual approval can race; accept each platform message only once.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val fingerprint = "${item.author.trim().lowercase(Locale.ROOT)}::${item.message.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")}"
         val accepted = synchronized(acceptedIdsLock) {
-            if (item.id in acceptedMessageIds) {
+            val stale = acceptedSpeechFingerprints.filterValues { now - it > 8_000L }.keys
+            stale.forEach { acceptedSpeechFingerprints.remove(it) }
+            if (item.id in acceptedMessageIds || (acceptedSpeechFingerprints[fingerprint]?.let { now - it <= 8_000L } == true)) {
                 false
             } else {
                 acceptedMessageIds.add(item.id)
+                acceptedSpeechFingerprints[fingerprint] = now
                 while (acceptedMessageIds.size > 500) {
                     acceptedMessageIds.remove(acceptedMessageIds.first())
+                }
+                while (acceptedSpeechFingerprints.size > 200) {
+                    acceptedSpeechFingerprints.remove(acceptedSpeechFingerprints.keys.first())
                 }
                 true
             }
