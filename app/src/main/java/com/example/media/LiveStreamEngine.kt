@@ -335,6 +335,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isConnecting = false,
             isStreaming = false,
             isRecordingLocal = false,
+            isRecordingPaused = false,
             currentBitrateBps = 0L,
             connectionMessage = "Transmissão encerrada"
         )
@@ -382,6 +383,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isConnecting = false,
             isStreaming = false,
             isRecordingLocal = false,
+            isRecordingPaused = false,
             localRecordingPath = null,
             currentBitrateBps = 0L,
             connectionMessage = "Falha RTMP: $reason"
