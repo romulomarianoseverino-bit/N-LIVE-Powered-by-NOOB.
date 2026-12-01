@@ -286,7 +286,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 repo.updateSession(preparingSession)
 
                 Log.i(DIAGNOSTIC_TAG, "Preparing live service sessionId=${created.id} format=${format.shortLabel} hasIngestUrl=${!created.ingestUrl.isNullOrBlank()}")
-                LiveStreamForegroundService.start(app, created.title, format.shortLabel, screenCapture = true)
+                val foregroundReady = LiveStreamForegroundService.start(app, created.title, format.shortLabel, screenCapture = true).await()
+                check(foregroundReady) { "O Android não permitiu iniciar o serviço de captura de tela em primeiro plano." }
 
                 val prefs = preferences.value
                 val ingestUrl = created.ingestUrl
