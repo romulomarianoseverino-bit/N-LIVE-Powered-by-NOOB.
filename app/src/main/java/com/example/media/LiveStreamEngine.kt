@@ -2,13 +2,19 @@ package com.example.media
 
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Environment
 import android.util.Log
 import com.example.domain.model.StreamFormat
 import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.audio.MixAudioSource
+import com.pedro.encoder.input.sources.video.NoVideoSource
+import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.library.generic.GenericStream
 import com.pedro.library.rtmp.RtmpCamera2
-import com.pedro.library.rtmp.RtmpDisplay
 import com.pedro.library.view.OpenGlView
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +39,8 @@ data class LiveStreamTransportState(
 class LiveStreamEngine(private val context: Context) : ConnectChecker {
 
     private var rtmpCamera2: RtmpCamera2? = null
-    private var rtmpDisplay: RtmpDisplay? = null
+    private var rtmpDisplay: GenericStream? = null
+    private var screenMediaProjection: MediaProjection? = null
     private var attachedView: OpenGlView? = null
 
     private val _state = MutableStateFlow(LiveStreamTransportState())
@@ -159,17 +166,58 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     /**
-     * Prepares the same audio path used before the experimental microphone mix.
-     * RtmpDisplay in RootEncoder 2.6.7 does not expose changeAudioSource; mixing
-     * microphone and playback requires a supported GenericStream/ScreenSource
-     * migration and must not be attempted through an unavailable API.
+     * Screen capture uses GenericStream because it supports MixAudioSource.
+     * On Android 10+, this sends microphone + game/device playback together.
+     * Older Android versions fall back to microphone-only audio.
      */
-    private fun prepareScreenAudio(display: RtmpDisplay): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            display.prepareInternalAudio(128_000, 44_100, true)
-        } else {
-            display.prepareAudio(128_000, 44_100, true)
+    private fun createScreenStream(
+        resultCode: Int,
+        resultData: Intent,
+        format: StreamFormat,
+        bitrateKbps: Int
+    ): GenericStream {
+        val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val projection = manager.getMediaProjection(resultCode, resultData)
+            ?: throw IllegalStateException("O Android não autorizou a captura da tela")
+
+        val stream = GenericStream(context, this, NoVideoSource(), MicrophoneSource())
+        try {
+            check(stream.prepareVideo(
+                format.width,
+                format.height,
+                bitrateKbps * 1000,
+                fps = 30,
+                iFrameInterval = 2,
+                rotation = 0
+            )) { "O codificador não aceitou a resolução ${format.width}x${format.height}" }
+            check(stream.prepareAudio(
+                44_100,
+                true,
+                128_000,
+                echoCanceler = true,
+                noiseSuppressor = true
+            )) { "Não foi possível preparar o microfone" }
+
+            stream.changeVideoSource(ScreenSource(context, projection))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                stream.changeAudioSource(MixAudioSource(projection))
+            } else {
+                stream.changeAudioSource(MicrophoneSource())
+            }
+            screenMediaProjection = projection
+            return stream
+        } catch (error: Exception) {
+            runCatching { stream.release() }
+            runCatching { projection.stop() }
+            throw error
         }
+    }
+
+    private fun releaseScreenStream(stream: GenericStream?) {
+        runCatching { stream?.release() }
+        runCatching { screenMediaProjection?.stop() }
+        screenMediaProjection = null
+        if (rtmpDisplay === stream) rtmpDisplay = null
     }
 
     /** Records the Android screen locally without starting an RTMP/YouTube broadcast. */
@@ -182,16 +230,14 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             _state.value = _state.value.copy(connectionMessage = "Já existe uma captura ou gravação ativa")
             return null
         }
-        val display = RtmpDisplay(context, false, this)
+        val display = try {
+            createScreenStream(resultCode, resultData, format, 5_000)
+        } catch (error: Exception) {
+            _state.value = _state.value.copy(connectionMessage = "Não foi possível preparar a captura: ${error.localizedMessage ?: "erro desconhecido"}")
+            return null
+        }
         rtmpDisplay = display
         return runCatching {
-            display.setIntentResult(resultCode, resultData)
-            val dpi = context.resources.displayMetrics.densityDpi
-            check(display.prepareVideo(format.width, format.height, 30, 5_000_000, 0, dpi)) {
-                "O codificador não aceitou a resolução ${format.width}x${format.height}"
-            }
-            val audioReady = prepareScreenAudio(display)
-            check(audioReady) { "Não foi possível preparar o áudio para a gravação" }
             val recDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
             check((recDir.exists() || recDir.mkdirs()) && recDir.isDirectory) { "Não foi possível criar a pasta de gravações" }
             val outFile = File(recDir, "screen_${sessionId}_${System.currentTimeMillis()}.mp4")
@@ -203,9 +249,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             outFile.absolutePath
         }.getOrElse { error ->
             Log.e(TAG, "Screen-only recording start failed: ${error.localizedMessage}", error)
-            runCatching { if (display.isRecording) display.stopRecord() }
-            runCatching { if (display.isStreaming) display.stopStream() }
-            rtmpDisplay = null
+            releaseScreenStream(display)
             _state.value = _state.value.copy(isConnecting = false, isStreaming = false, isRecordingLocal = false,
                 localRecordingPath = null, connectionMessage = "Não foi possível gravar a tela: ${error.localizedMessage ?: "erro desconhecido"}")
             null
@@ -258,7 +302,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 else -> return null
             }
             val displayStillStreaming = rtmpDisplay?.isStreaming == true
-            if (!displayStillStreaming && rtmpDisplay != null) rtmpDisplay = null
+            if (!displayStillStreaming && rtmpDisplay != null) releaseScreenStream(rtmpDisplay)
             _state.value = _state.value.copy(isRecordingLocal = false, isRecordingPaused = false, localRecordingPath = null, connectionMessage = if (displayStillStreaming) "Live ativa; gravação local encerrada" else "Gravação finalizada")
             path
         }.getOrElse { error -> Log.e(TAG, "Could not stop local recording", error); null }
@@ -273,7 +317,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             if (display.isRecording) display.stopRecord()
             if (display.isStreaming) display.stopStream()
         }.onFailure { Log.e(TAG, "Screen recording stop failed", it) }
-        rtmpDisplay = null
+        releaseScreenStream(display)
         _state.value = _state.value.copy(isConnecting = false, isStreaming = false, isRecordingLocal = false,
             localRecordingPath = null, currentBitrateBps = 0L, connectionMessage = "Gravação da tela encerrada")
         return savedPath
@@ -291,16 +335,18 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             _state.value = _state.value.copy(connectionMessage = "Já existe uma captura de tela ativa")
             return false
         }
-        val display = RtmpDisplay(context, false, this)
+        val display = try {
+            createScreenStream(resultCode, resultData, format, bitrateKbps)
+        } catch (error: Exception) {
+            _state.value = _state.value.copy(
+                isConnecting = false,
+                isStreaming = false,
+                connectionMessage = "Não foi possível preparar o áudio/vídeo da tela: ${error.localizedMessage ?: "erro desconhecido"}"
+            )
+            return false
+        }
         rtmpDisplay = display
         return runCatching {
-            display.setIntentResult(resultCode, resultData)
-            val dpi = context.resources.displayMetrics.densityDpi
-            check(display.prepareVideo(format.width, format.height, 30, bitrateKbps * 1000, 0, dpi)) {
-                "O codificador não aceitou a resolução " + format.width + "x" + format.height
-            }
-            val audioReady = prepareScreenAudio(display)
-            check(audioReady) { "Não foi possível preparar o áudio da captura de tela" }
 
             if (recordLocally) {
                 val recDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
@@ -320,9 +366,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             true
         }.getOrElse { error ->
             Log.e(TAG, "Screen capture start failed: " + error.localizedMessage, error)
-            runCatching { if (display.isRecording) display.stopRecord() }
-            runCatching { if (display.isStreaming) display.stopStream() }
-            rtmpDisplay = null
+            releaseScreenStream(display)
             _state.value = _state.value.copy(
                 isConnecting = false, isStreaming = false, isRecordingLocal = false,
                 localRecordingPath = null,
@@ -351,6 +395,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             if (display?.isRecording == true) display.stopRecord()
             if (display?.isStreaming == true) display.stopStream()
         }.onFailure { Log.e(TAG, "Error while stopping RootEncoder resources", it) }
+        releaseScreenStream(display)
         if (stoppedReason != null) onStreamDisconnected?.invoke(stoppedReason)
     }
 
@@ -420,7 +465,9 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         )
         runCatching {
             if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
+            if (rtmpDisplay?.isRecording == true) rtmpDisplay?.stopRecord()
         }
+        if (rtmpDisplay != null) releaseScreenStream(rtmpDisplay)
         if (wasActive) onStreamDisconnected?.invoke(null)
     }
 
@@ -436,7 +483,10 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         runCatching {
             if (rtmpCamera2?.isStreaming == true) rtmpCamera2?.stopStream()
             if (rtmpCamera2?.isRecording == true) rtmpCamera2?.stopRecord()
+            if (rtmpDisplay?.isStreaming == true) rtmpDisplay?.stopStream()
+            if (rtmpDisplay?.isRecording == true) rtmpDisplay?.stopRecord()
         }
+        if (rtmpDisplay != null) releaseScreenStream(rtmpDisplay)
         onStreamDisconnected?.invoke("Falha de autenticação RTMP")
     }
 
