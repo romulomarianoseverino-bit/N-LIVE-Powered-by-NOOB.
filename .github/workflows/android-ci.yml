@@ -204,7 +204,11 @@ jobs:
             # Extract the 32-byte SHA-256 fingerprint independent of apksigner's
             # localized label/spacing. SHA-1 fingerprints are shorter and ignored.
             local digest
-            digest="$(grep -Eio '([0-9a-f]{2}:){31}[0-9a-f]{2}' "$output_file" | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]' || true)"
+            digest="$(sed -nE 's/.*SHA-256 digest:[[:space:]]*([0-9a-fA-F:]{64,95}).*/\1/p' "$output_file" | tr -d ':' | tr '[:upper:]' '[:lower:]' | awk 'length($0) == 64 { print; exit }')"
+            if ! [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+              # Fallback for apksigner versions that print a colon-separated fingerprint
+              digest="$(awk 'tolower($0) ~ /sha-256/ { for (i=1; i<=NF; i++) if ($i ~ /^([[:xdigit:]]{2}:){31}[[:xdigit:]]{2}$/) { gsub(/:/, "", $i); print tolower($i); exit } }' "$output_file")"
+            fi
             if ! [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
               echo "::error::Não foi possível extrair um SHA-256 válido do certificado de $apk_path." >&2
               cat "$output_file" >&2
