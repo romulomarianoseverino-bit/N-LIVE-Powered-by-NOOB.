@@ -346,21 +346,18 @@ fun AudioStudioScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 androidx.compose.foundation.layout.Box {
-                    OutlinedButton(onClick = { voiceMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { voiceMenuExpanded = true },
+                        enabled = availableVoices.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         val selected = availableVoices.firstOrNull { it.name == preferences.ttsVoiceName }
-                        Text(selected?.let { "${it.name} • ${it.locale.displayName}" } ?: "Voz padrão do aparelho")
+                        Text(selected?.let { "${it.name} • Português (Brasil)" } ?: "Nenhuma voz pt-BR disponível")
                     }
                     DropdownMenu(
                         expanded = voiceMenuExpanded,
                         onDismissRequest = { voiceMenuExpanded = false }
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Voz padrão do aparelho") },
-                            onClick = {
-                                viewModel.updatePreferences { it.copy(ttsVoiceName = "") }
-                                voiceMenuExpanded = false
-                            }
-                        )
                         availableVoices.forEach { voice ->
                             DropdownMenuItem(
                                 text = { Text("${voice.name} • ${voice.locale.displayName}") },
