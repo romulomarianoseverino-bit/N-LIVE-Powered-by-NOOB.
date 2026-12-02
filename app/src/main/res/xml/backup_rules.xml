@@ -2,4 +2,8 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="livepulse_secure_tokens.xml" />
     <exclude domain="sharedpref" path="livepulse_pkce_state.xml" />
+    <exclude domain="database" path="livepulse_studio.db" />
+    <exclude domain="database" path="livepulse_studio.db-wal" />
+    <exclude domain="database" path="livepulse_studio.db-shm" />
+    <exclude domain="file" path="diagnostics/" />
 </full-backup-content>
