@@ -159,8 +159,8 @@ class StudioRepository(
         prefsRepo.recordQuotaUsage(1)
 
         if (!bResp.isSuccessful || bResp.body()?.id == null) {
-            val errBody = bResp.errorBody()?.string().orEmpty()
-            logEvent("YouTubeAPI", "ERROR", "Falha ao criar liveBroadcast (${bResp.code()}): $errBody")
+            // Do not persist raw API error bodies; keep logs free of server-provided sensitive data.
+            logEvent("YouTubeAPI", "ERROR", "Falha ao criar liveBroadcast (HTTP ${bResp.code()}).")
             val fallback = BroadcastSessionEntity(
                 format = format.name,
                 title = title,
@@ -188,13 +188,8 @@ class StudioRepository(
 
         val stream = sResp.body()
         if (!sResp.isSuccessful || stream?.id.isNullOrBlank()) {
-            val errorDetail = sResp.errorBody()?.string().orEmpty().take(400)
-            logEvent(
-                "YouTubeAPI",
-                "ERROR",
-                "Falha ao criar o fluxo RTMP (HTTP " + sResp.code() + "): " +
-                    errorDetail.ifBlank { "resposta sem ID de fluxo" }
-            )
+            // Keep the HTTP status only; never store arbitrary response bodies in local logs.
+            logEvent("YouTubeAPI", "ERROR", "Falha ao criar o fluxo RTMP (HTTP ${sResp.code()}).")
             val failedSession = BroadcastSessionEntity(
                 youtubeBroadcastId = broadcast.id,
                 format = format.name,
@@ -262,7 +257,7 @@ class StudioRepository(
             thumbnailUri = thumbnailUri,
             lifecycleState = StreamLifecycleState.PREPARING.name
         )
-        val id = dao.insertSession(saved)
+        val id = dao.insertSession(saved.copy(ingestUrl = null))
         logEvent("YouTubeAPI", "INFO", "Transmissão YouTube criada: ${broadcast.id} (${format.shortLabel})")
         return saved.copy(id = id)
     }
@@ -314,7 +309,7 @@ class StudioRepository(
                 ((System.currentTimeMillis() - session.startedAtMs) / 1000L).coerceAtLeast(0L)
             } else session.durationSeconds
         )
-        dao.updateSession(updated)
+        persistSession(updated)
 
         remoteResult.onFailure {
             logEvent("YouTubeAPI", "ERROR", "Não foi possível atualizar a transmissão ${ytId ?: "local"} para ${targetState.name}: ${it.localizedMessage}")
@@ -323,7 +318,12 @@ class StudioRepository(
     }
 
     suspend fun updateSession(session: BroadcastSessionEntity) {
-        dao.updateSession(session)
+        persistSession(session)
+    }
+
+    /** Keeps RTMP ingest credentials only in the active in-memory session. */
+    private suspend fun persistSession(session: BroadcastSessionEntity) {
+        dao.updateSession(session.copy(ingestUrl = null))
     }
 
     suspend fun pollYouTubeLiveChat(
@@ -374,7 +374,7 @@ class StudioRepository(
         val viewers = resp.body()?.items?.firstOrNull()?.liveStreamingDetails?.concurrentViewers?.toIntOrNull()
         if (viewers != null) {
             val peak = maxOf(session.concurrentViewersPeak ?: 0, viewers)
-            dao.updateSession(session.copy(concurrentViewersPeak = peak))
+            persistSession(session.copy(concurrentViewersPeak = peak))
         }
         return viewers
     }
@@ -456,7 +456,7 @@ class StudioRepository(
         // Update session counters
         dao.getSessionById(sessionId)?.let { session ->
             val filteredInc = if (analysis.moderationStatus != ModerationStatus.APPROVED) 1 else 0
-            dao.updateSession(
+            persistSession(
                 session.copy(
                     totalMessagesCount = session.totalMessagesCount + 1,
                     filteredMessagesCount = session.filteredMessagesCount + filteredInc
@@ -557,7 +557,7 @@ class StudioRepository(
         )
         val id = dao.insertMoment(moment)
         if (session != null) {
-            dao.updateSession(session.copy(highlightsCount = session.highlightsCount + 1))
+            persistSession(session.copy(highlightsCount = session.highlightsCount + 1))
         }
         return id
     }
