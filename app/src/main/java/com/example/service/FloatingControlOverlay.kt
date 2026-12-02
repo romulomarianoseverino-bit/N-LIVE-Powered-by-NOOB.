@@ -6,6 +6,9 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -17,8 +20,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Compact N LIVE floating bar. The options card is hidden until the user taps
- * the floating control (or its tools button).
+ * Floating N LIVE controls:
+ * - compact live status pill while streaming;
+ * - main controls panel;
+ * - separate settings/status page.
+ *
+ * Pause/resume in this overlay is explicitly for the optional local recording.
+ * RootEncoder's current implementation does not pause the RTMP transmission.
  */
 class FloatingControlOverlay(
     private val context: Context,
@@ -26,114 +34,118 @@ class FloatingControlOverlay(
     private val onResume: () -> Unit,
     private val onStopRecording: () -> Unit,
     private val onStartRecording: () -> Unit,
+    private val onStopLive: () -> Unit,
     private val stateProvider: () -> Triple<Boolean, Boolean, Boolean>
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val barHeight = dp(62)
-    private val bubbleSize = dp(46)
+    private val handler = Handler(Looper.getMainLooper())
+    private val barHeight = dp(58)
+    private val bubbleSize = dp(42)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(0, 0, 0, 0)
     }
 
     private val toolbar = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
-        setPadding(dp(8), dp(7), dp(8), dp(7))
-        background = rounded(0xF20D1118.toInt(), 34)
-        elevation = dp(8).toFloat()
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(9), dp(7), dp(8), dp(7))
+        background = rounded(0xF20D1118.toInt(), 32)
+        elevation = dp(9).toFloat()
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             barHeight
         )
     }
 
-    private val pauseButton = circularButton("Ⅱ", 0xFFFFFFFF.toInt(), 0xFFE53945.toInt())
-    private val toolsButton = circularButton("⚒", 0xFFFFFFFF.toInt(), 0xFFFF8A00.toInt())
+    private val liveDot = TextView(context).apply {
+        text = "●"
+        setTextColor(0xFFFF4351.toInt())
+        textSize = 12f
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(17), dp(28))
+    }
 
-    private val bubble = FrameLayout(context).apply {
+    private val liveLabel = TextView(context).apply {
+        text = "AO VIVO"
+        setTextColor(Color.WHITE)
+        textSize = 10f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(-2, dp(28))
+    }
+
+    private val viewersLabel = TextView(context).apply {
+        text = "  ◉ —"
+        setTextColor(0xFFE4E8EF.toInt())
+        textSize = 11f
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(-2, dp(28)).apply {
+            marginStart = dp(9)
+        }
+    }
+
+    private val elapsedLabel = TextView(context).apply {
+        text = "00:00"
+        setTextColor(0xFFE4E8EF.toInt())
+        textSize = 11f
+        typeface = android.graphics.Typeface.MONOSPACE
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(-2, dp(28)).apply {
+            marginStart = dp(9)
+            marginEnd = dp(10)
+        }
+    }
+
+    private val profileBubble = FrameLayout(context).apply {
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(0xFF252B35.toInt())
             setStroke(dp(2), 0xFFFF8A00.toInt())
         }
         clipToOutline = true
-        contentDescription = "Abrir menu flutuante do N LIVE"
+        contentDescription = "Abrir controles do N LIVE"
         isClickable = true
         isFocusable = true
-        layoutParams = LinearLayout.LayoutParams(bubbleSize, bubbleSize).apply {
-            marginStart = dp(10)
-            marginEnd = dp(10)
-        }
+        layoutParams = LinearLayout.LayoutParams(bubbleSize, bubbleSize)
     }
 
     private val fallbackLabel = TextView(context).apply {
         text = "N"
         setTextColor(Color.WHITE)
-        textSize = 23f
+        textSize = 21f
         gravity = Gravity.CENTER
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         layoutParams = FrameLayout.LayoutParams(-1, -1)
     }
+
     private val logoView = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         visibility = View.GONE
         layoutParams = FrameLayout.LayoutParams(-1, -1)
     }
-    private val liveTag = TextView(context).apply {
-        text = "LIVE"
-        setTextColor(Color.WHITE)
-        textSize = 7f
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        setPadding(dp(4), dp(1), dp(4), dp(1))
-        background = rounded(0xFFE53945.toInt(), 8)
-        layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        ).apply { bottomMargin = dp(1) }
-    }
 
-    private val panel = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        visibility = View.GONE
-        setPadding(dp(14), dp(12), dp(14), dp(14))
-        background = rounded(0xFFFAFAFC.toInt(), 20)
-        elevation = dp(12).toFloat()
-        layoutParams = LinearLayout.LayoutParams(
-            (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(250)),
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(9) }
-    }
-
-    private val panelTitle = TextView(context).apply {
-        text = "Controles da Live"
-        setTextColor(0xFF171A20.toInt())
-        textSize = 16f
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER_VERTICAL
-    }
-    private val closeButton = TextView(context).apply {
-        text = "×"
-        setTextColor(0xFF4B5059.toInt())
-        textSize = 27f
-        gravity = Gravity.CENTER
-        isClickable = true
-        isFocusable = true
+    private val panel = createPanel()
+    private val settingsPanel = createPanel().apply { visibility = View.GONE }
+    private val panelTitle = titleText("Controles da Live")
+    private val settingsTitle = titleText("Configurações")
+    private val closeButton = actionText("×", 27f).apply {
         layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
-        setOnClickListener { setExpanded(false) }
+        setOnClickListener { showPage(Page.CLOSED) }
     }
+    private val closeSettingsButton = actionText("×", 27f).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+        setOnClickListener { showPage(Page.MAIN) }
+    }
+
     private val recordButton = panelActionButton()
     private val localPauseButton = panelActionButton()
-    private val stopButton = panelActionButton()
-    private val statusText = TextView(context).apply {
-        setTextColor(0xFF626873.toInt())
-        textSize = 11f
-        setPadding(0, dp(8), 0, 0)
-    }
+    private val stopRecordingButton = panelActionButton()
+    private val settingsButton = panelActionButton()
+    private val stopLiveButton = panelActionButton()
+    private val statusText = bodyText()
+    private val settingsStatus = bodyText()
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -147,46 +159,85 @@ class FloatingControlOverlay(
         y = dp(180)
     }
 
+    private enum class Page { CLOSED, MAIN, SETTINGS }
+    private var page = Page.CLOSED
     private var attached = false
-    private var expanded = false
+    private var liveStartedAtElapsed: Long? = null
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (!attached) return
+            refresh()
+            handler.postDelayed(this, 1_000L)
+        }
+    }
 
     init {
-        bubble.addView(fallbackLabel)
-        bubble.addView(logoView)
-        bubble.addView(liveTag)
+        profileBubble.addView(fallbackLabel)
+        profileBubble.addView(logoView)
 
-        toolbar.addView(pauseButton)
-        toolbar.addView(bubble)
-        toolbar.addView(toolsButton)
+        toolbar.addView(liveDot)
+        toolbar.addView(liveLabel)
+        toolbar.addView(viewersLabel)
+        toolbar.addView(elapsedLabel)
+        toolbar.addView(profileBubble)
+
         root.addView(toolbar)
         root.addView(panel)
+        root.addView(settingsPanel)
 
-        val titleRow = LinearLayout(context).apply {
+        val mainHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(panelTitle, LinearLayout.LayoutParams(0, dp(38), 1f))
             addView(closeButton)
         }
-        panel.addView(titleRow)
-        panel.addView(panelActionLabel("Gravação local"))
+        panel.addView(mainHeader)
+        panel.addView(panelActionLabel("STATUS DA TRANSMISSÃO"))
+        panel.addView(statusText)
+        panel.addView(panelActionLabel("GRAVAÇÃO LOCAL (OPCIONAL)"))
         panel.addView(recordButton)
         panel.addView(localPauseButton)
-        panel.addView(stopButton)
-        panel.addView(statusText)
+        panel.addView(stopRecordingButton)
+        panel.addView(settingsButton)
+        panel.addView(stopLiveButton)
 
-        bubble.setOnClickListener { setExpanded(!expanded) }
-        toolsButton.setOnClickListener { setExpanded(!expanded) }
-        pauseButton.setOnClickListener { togglePause(); refresh() }
+        val settingsHeader = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(settingsTitle, LinearLayout.LayoutParams(0, dp(38), 1f))
+            addView(closeSettingsButton)
+        }
+        settingsPanel.addView(settingsHeader)
+        settingsPanel.addView(panelActionLabel("FONTE DE VÍDEO"))
+        settingsPanel.addView(infoCard("Captura de tela do Android", "A transmissão da tela continua sendo o modo principal."))
+        settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
+        settingsPanel.addView(infoCard("Ainda não disponível", "O mecanismo atual pausa somente a gravação local. A transmissão RTMP não será apresentada como pausável até existir suporte real."))
+        settingsPanel.addView(panelActionLabel("CONTAGEM DE ESPECTADORES"))
+        settingsPanel.addView(infoCard("Não fornecida pelo serviço", "O indicador ficará como — enquanto o app não receber esse dado do YouTube."))
 
-        recordButton.setOnClickListener { onStartRecording(); refresh() }
-        localPauseButton.setOnClickListener { togglePause(); refresh() }
-        stopButton.setOnClickListener { onStopRecording(); refresh() }
+        profileBubble.setOnClickListener { showPage(if (page == Page.MAIN) Page.CLOSED else Page.MAIN) }
+        toolbar.setOnClickListener { showPage(if (page == Page.MAIN) Page.CLOSED else Page.MAIN) }
+        settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
+
+        recordButton.setOnClickListener {
+            onStartRecording()
+            refresh()
+        }
+        localPauseButton.setOnClickListener {
+            toggleLocalRecordingPause()
+            refresh()
+        }
+        stopRecordingButton.setOnClickListener {
+            onStopRecording()
+            refresh()
+        }
+        stopLiveButton.setOnClickListener { onStopLive() }
 
         installDrag()
-        refresh()
         loadSavedLogo()
-        // Explicitly keep the options card closed on every new overlay instance.
-        setExpanded(false)
+        refresh()
+        showPage(Page.CLOSED)
     }
 
     fun show() {
@@ -194,25 +245,31 @@ class FloatingControlOverlay(
         runCatching {
             windowManager.addView(root, params)
             attached = true
+            handler.removeCallbacks(ticker)
+            handler.post(ticker)
             root.post { keepWindowOnScreen() }
         }
     }
 
-    fun update() { if (attached) refresh() }
+    fun update() {
+        if (attached) refresh()
+    }
 
     fun hide() {
+        handler.removeCallbacks(ticker)
         if (!attached) return
         runCatching { windowManager.removeView(root) }
         attached = false
     }
 
-    private fun setExpanded(value: Boolean) {
-        expanded = value
-        panel.visibility = if (expanded) View.VISIBLE else View.GONE
+    private fun showPage(next: Page) {
+        page = next
+        panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
+        settingsPanel.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
         if (attached) root.post { keepWindowOnScreen() }
     }
 
-    private fun togglePause() {
+    private fun toggleLocalRecordingPause() {
         val (recording, paused, _) = stateProvider()
         if (!recording) return
         if (paused) onResume() else onPause()
@@ -233,21 +290,39 @@ class FloatingControlOverlay(
 
     private fun refresh() {
         val (recording, paused, streaming) = stateProvider()
-        recordButton.text = if (recording) "Gravação já está ativa" else "Iniciar gravação de vídeo"
-        recordButton.isEnabled = !recording && streaming
-        localPauseButton.text = if (paused) "Retomar gravação" else "Pausar gravação"
-        localPauseButton.isEnabled = recording
-        stopButton.text = "Encerrar gravação"
-        stopButton.isEnabled = recording
-        pauseButton.isEnabled = recording
-        pauseButton.alpha = if (recording) 1f else 0.48f
-        pauseButton.text = if (paused) "▶" else "Ⅱ"
-        statusText.text = when {
-            !streaming -> "Aguardando a transmissão/captura."
-            paused -> "Gravação pausada."
-            recording -> "Gravação local em andamento."
-            else -> "Transmissão ativa."
+        if (streaming && liveStartedAtElapsed == null) {
+            liveStartedAtElapsed = SystemClock.elapsedRealtime()
+        } else if (!streaming) {
+            liveStartedAtElapsed = null
         }
+
+        elapsedLabel.text = liveStartedAtElapsed?.let {
+            val totalSeconds = ((SystemClock.elapsedRealtime() - it) / 1_000L).coerceAtLeast(0L)
+            "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+        } ?: "00:00"
+
+        recordButton.text = if (recording) "Gravação local ativa" else "Iniciar gravação local"
+        recordButton.isEnabled = !recording && streaming
+        localPauseButton.text = if (paused) "Retomar gravação local" else "Pausar gravação local"
+        localPauseButton.isEnabled = recording
+        stopRecordingButton.text = "Encerrar gravação local"
+        stopRecordingButton.isEnabled = recording
+        stopLiveButton.text = "ENCERRAR TRANSMISSÃO"
+        stopLiveButton.isEnabled = streaming
+
+        val currentStatus = when {
+            !streaming -> "Aguardando a captura de tela e a conexão RTMP."
+            paused -> "Live ativa. A gravação local está pausada."
+            recording -> "Live ativa e gravação local em andamento."
+            else -> "Captura de tela transmitindo ao YouTube."
+        }
+        statusText.text = currentStatus
+        settingsStatus.text = currentStatus
+        liveDot.text = if (streaming) "●" else "○"
+        liveLabel.text = if (streaming) "AO VIVO" else "N LIVE"
+        liveDot.setTextColor(if (streaming) 0xFFFF4351.toInt() else 0xFF9AA3AF.toInt())
+        viewersLabel.text = "  ◉ —"
+        stopLiveButton.alpha = if (streaming) 1f else 0.5f
     }
 
     private fun installDrag() {
@@ -257,8 +332,7 @@ class FloatingControlOverlay(
         var initialY = 0
         var moved = false
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-        // Drag from the center logo only; button taps remain reliable.
-        bubble.setOnTouchListener { view, event ->
+        toolbar.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
@@ -299,38 +373,79 @@ class FloatingControlOverlay(
         runCatching { windowManager.updateViewLayout(root, params) }
     }
 
-    private fun circularButton(symbol: String, backgroundColor: Int, symbolColor: Int) =
-        TextView(context).apply {
-            text = symbol
-            setTextColor(symbolColor)
-            textSize = 21f
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(backgroundColor)
-            }
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-        }
+    private fun createPanel() = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        visibility = View.GONE
+        setPadding(dp(14), dp(12), dp(14), dp(14))
+        background = rounded(0xFFFAFAFC.toInt(), 20)
+        elevation = dp(12).toFloat()
+        layoutParams = LinearLayout.LayoutParams(
+            (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(250)),
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(9) }
+    }
+
+    private fun titleText(value: String) = TextView(context).apply {
+        text = value
+        setTextColor(0xFF171A20.toInt())
+        textSize = 16f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    private fun bodyText() = TextView(context).apply {
+        setTextColor(0xFF626873.toInt())
+        textSize = 12f
+        setPadding(dp(2), dp(4), dp(2), dp(8))
+    }
+
+    private fun actionText(value: String, size: Float) = TextView(context).apply {
+        text = value
+        setTextColor(0xFF4B5059.toInt())
+        textSize = size
+        gravity = Gravity.CENTER
+        isClickable = true
+        isFocusable = true
+    }
 
     private fun panelActionLabel(label: String) = TextView(context).apply {
         text = label
-        setTextColor(0xFF272B33.toInt())
-        textSize = 12f
+        setTextColor(0xFF737B87.toInt())
+        textSize = 10f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
-        setPadding(0, dp(8), 0, dp(5))
+        setPadding(0, dp(10), 0, dp(5))
     }
 
     private fun panelActionButton() = TextView(context).apply {
         setTextColor(0xFF252A32.toInt())
         textSize = 13f
-        gravity = Gravity.CENTER_VERTICAL
+        gravity = Gravity.CENTER
         setPadding(dp(12), dp(12), dp(12), dp(12))
         background = rounded(0xFFEDEFF3.toInt(), 12)
+        isClickable = true
+        isFocusable = true
         layoutParams = LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6)
         }
+    }
+
+    private fun infoCard(title: String, description: String) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = rounded(0xFFEDEFF3.toInt(), 12)
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) }
+        addView(TextView(context).apply {
+            text = title
+            setTextColor(0xFF252A32.toInt())
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        addView(TextView(context).apply {
+            text = description
+            setTextColor(0xFF626873.toInt())
+            textSize = 11f
+            setPadding(0, dp(3), 0, 0)
+        })
     }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
