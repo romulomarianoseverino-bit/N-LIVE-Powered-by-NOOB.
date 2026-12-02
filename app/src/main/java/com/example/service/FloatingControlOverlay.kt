@@ -38,7 +38,10 @@ class FloatingControlOverlay(
     private val stateProvider: () -> Triple<Boolean, Boolean, Boolean>,
     private val audioVolumeProvider: () -> Pair<Float, Float>,
     private val onMicVolumeChange: (Float) -> Unit,
-    private val onMusicVolumeChange: (Float) -> Unit
+    private val onMusicVolumeChange: (Float) -> Unit,
+    private val diagnosticsSummaryProvider: () -> String,
+    private val onShowDiagnostics: () -> Unit,
+    private val onShareDiagnostics: () -> Unit
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -169,6 +172,8 @@ class FloatingControlOverlay(
     private val settingsStatus = bodyText()
     private val micVolumeLabel = bodyText()
     private val musicVolumeLabel = bodyText()
+    private val diagnosticsStatus = bodyText()
+    private val diagnosticsButton = panelActionButton()
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -250,7 +255,14 @@ class FloatingControlOverlay(
         settingsPanel.addView(bodyText().apply {
             text = "Use − e + para ajustar o volume em passos de 5%. Microfone e música: até 100%."
         })
-        settingsPanel.addView(panelActionLabel("MODO DE SUPERVISÃO (PROVISÓRIO)"))\n        settingsPanel.addView(infoCard("Diagnóstico automático", "Registra estado da conexão, bitrate, memória do aplicativo e mudanças importantes durante a transmissão. Não grava áudio, vídeo ou mensagens do chat."))\n        settingsPanel.addView(diagnosticsStatus)\n        diagnosticsButton.text = "Ver diagnóstico e compartilhar relatório"\n        settingsPanel.addView(diagnosticsButton)\n        diagnosticsButton.setOnClickListener { onShowDiagnostics() }\n        settingsPanel.addView(panelActionLabel("CONTAGEM DE ESPECTADORES"))
+        settingsPanel.addView(panelActionLabel("MODO DE SUPERVISÃO (PROVISÓRIO)"))\n        settingsPanel.addView(infoCard("Diagnóstico automático", "Registra estado da conexão, bitrate, memória do aplicativo e mudanças importantes durante a transmissão. Não grava áudio, vídeo ou mensagens do chat."))\n        settingsPanel.addView(diagnosticsStatus)\n        diagnosticsButton.text = "Ver diagnóstico e compartilhar relatório"\n        settingsPanel.addView(diagnosticsButton)\n        diagnosticsButton.setOnClickListener { onShowDiagnostics() }\n        settingsPanel.addView(panelActionLabel("SUPERVISÃO TÉCNICA — ATIVA POR PADRÃO"))
+        settingsPanel.addView(infoCard("Diagnóstico automático", "Monitora conexão, bitrate, memória do aplicativo e eventos da transmissão. Não grava áudio, vídeo ou mensagens do chat."))
+        settingsPanel.addView(diagnosticsStatus)
+        diagnosticsButton.text = "Abrir diagnóstico e relatório"
+        settingsPanel.addView(diagnosticsButton)
+        diagnosticsButton.setOnClickListener { onShowDiagnostics() }
+        diagnosticsButton.setOnLongClickListener { onShareDiagnostics(); true }
+        settingsPanel.addView(panelActionLabel("CONTAGEM DE ESPECTADORES"))
         settingsPanel.addView(infoCard("Não fornecida pelo serviço", "O indicador ficará como — enquanto o app não receber esse dado do YouTube."))
 
         profileBubble.setOnClickListener { showPage(if (page == Page.MAIN) Page.CLOSED else Page.MAIN) }
