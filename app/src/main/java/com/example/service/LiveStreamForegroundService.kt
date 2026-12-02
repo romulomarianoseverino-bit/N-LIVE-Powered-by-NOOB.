@@ -124,7 +124,18 @@ class LiveStreamForegroundService : Service() {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 },
-                stateProvider = { Triple(engine.state.value.isRecordingLocal, engine.state.value.isRecordingPaused, engine.isScreenCaptureStreaming()) }
+                stateProvider = { Triple(engine.state.value.isRecordingLocal, engine.state.value.isRecordingPaused, engine.isScreenCaptureStreaming()) },
+                audioVolumeProvider = {
+                    val audio = (application as LivePulseApplication).audioEngine.state.value
+                    audio.micGain to audio.musicTargetGain
+                },
+                onMicVolumeChange = { value ->
+                    (application as LivePulseApplication).audioEngine.setManualMicVolume(value)
+                    engine.updateAudioMix(value)
+                },
+                onMusicVolumeChange = { value ->
+                    (application as LivePulseApplication).audioEngine.setManualMusicVolume(value)
+                }
             )
         }
         runCatching { floatingControls?.show() }
