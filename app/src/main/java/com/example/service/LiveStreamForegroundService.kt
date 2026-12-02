@@ -1,7 +1,6 @@
 package com.example.service
 
 import android.app.Notification
-import android.app.AlertDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -140,7 +139,7 @@ class LiveStreamForegroundService : Service() {
                     engine.updateAudioMix(value)
                 },
                 diagnosticsSummaryProvider = { diagnostics.summary() },
-                onShowDiagnostics = { showDiagnosticsDialog() },
+                onShowDiagnostics = { floatingControls?.showDiagnostics() },
                 onShareDiagnostics = { shareDiagnosticsReport() },
                 onMusicVolumeChange = { value ->
                     (application as LivePulseApplication).audioEngine.setManualMusicVolume(value)
@@ -149,17 +148,6 @@ class LiveStreamForegroundService : Service() {
         }
         runCatching { floatingControls?.show() }
             .onFailure { Log.e(TAG, "Unable to show floating controls", it) }
-    }
-
-    private fun showDiagnosticsDialog() {
-        runCatching {
-            AlertDialog.Builder(this)
-                .setTitle("Supervisão técnica — N LIVE")
-                .setMessage(diagnostics.reportText())
-                .setPositiveButton("Compartilhar relatório") { _, _ -> shareDiagnosticsReport() }
-                .setNegativeButton("Fechar", null)
-                .show()
-        }.onFailure { Log.e(TAG, "Unable to show diagnostics", it) }
     }
 
     private fun shareDiagnosticsReport() {
