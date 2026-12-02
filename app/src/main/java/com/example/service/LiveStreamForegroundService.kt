@@ -1,6 +1,7 @@
 package com.example.service
 
 import android.app.Notification
+import android.app.AlertDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -35,6 +36,7 @@ class LiveStreamForegroundService : Service() {
             (application as? LivePulseApplication)?.let { app ->
                 app.liveStreamEngine.stopAll(LiveStreamEngine.NOTIFICATION_STOP_REASON)
             }
+            runCatching { diagnostics.stop() }
             hideFloatingControls()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -79,6 +81,7 @@ class LiveStreamForegroundService : Service() {
             }
             pendingStart?.complete(true)
             pendingStart = null
+            diagnostics.start()
             showFloatingControlsIfAllowed()
         } catch (error: SecurityException) {
             Log.e(TAG, "Foreground service permission/security failure: " + error.message, error)
@@ -97,6 +100,9 @@ class LiveStreamForegroundService : Service() {
     }
 
     private var floatingControls: FloatingControlOverlay? = null
+    private val diagnostics: LiveDiagnosticsMonitor by lazy {
+        LiveDiagnosticsMonitor(this, (application as LivePulseApplication).liveStreamEngine)
+    }
 
     private fun showFloatingControlsIfAllowed() {
         if (!Settings.canDrawOverlays(this)) return
@@ -133,6 +139,9 @@ class LiveStreamForegroundService : Service() {
                     (application as LivePulseApplication).audioEngine.setManualMicVolume(value)
                     engine.updateAudioMix(value)
                 },
+                diagnosticsSummaryProvider = { diagnostics.summary() },
+                onShowDiagnostics = { showDiagnosticsDialog() },
+                onShareDiagnostics = { shareDiagnosticsReport() },
                 onMusicVolumeChange = { value ->
                     (application as LivePulseApplication).audioEngine.setManualMusicVolume(value)
                 }
@@ -142,7 +151,29 @@ class LiveStreamForegroundService : Service() {
             .onFailure { Log.e(TAG, "Unable to show floating controls", it) }
     }
 
-    private fun showDiagnosticsDialog() {\n        runCatching {\n            AlertDialog.Builder(this)\n                .setTitle("Supervisão técnica — N LIVE")\n                .setMessage(diagnostics.reportText())\n                .setPositiveButton("Compartilhar relatório") { _, _ -> shareDiagnosticsReport() }\n                .setNegativeButton("Fechar", null)\n                .show()\n        }.onFailure { Log.e(TAG, "Unable to show diagnostics", it) }\n    }\n\n    private fun shareDiagnosticsReport() {\n        val shareIntent = Intent(Intent.ACTION_SEND).apply {\n            type = "text/plain"\n            putExtra(Intent.EXTRA_SUBJECT, "Relatório técnico N LIVE")\n            putExtra(Intent.EXTRA_TEXT, diagnostics.reportText())\n            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n        }\n        runCatching { startActivity(Intent.createChooser(shareIntent, "Compartilhar diagnóstico N LIVE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }\n            .onFailure { Log.e(TAG, "Unable to share diagnostics report", it) }\n    }\n\n    private fun hideFloatingControls() {
+    private fun showDiagnosticsDialog() {\n        runCatching {\n            AlertDialog.Builder(this)\n                .setTitle("Supervisão técnica — N LIVE")\n                .setMessage(diagnostics.reportText())\n                .setPositiveButton("Compartilhar relatório") { _, _ -> shareDiagnosticsReport() }\n                .setNegativeButton("Fechar", null)\n                .show()\n        }.onFailure { Log.e(TAG, "Unable to show diagnostics", it) }\n    }\n\n    private fun shareDiagnosticsReport() {\n        val shareIntent = Intent(Intent.ACTION_SEND).apply {\n            type = "text/plain"\n            putExtra(Intent.EXTRA_SUBJECT, "Relatório técnico N LIVE")\n            putExtra(Intent.EXTRA_TEXT, diagnostics.reportText())\n            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n        }\n        runCatching { startActivity(Intent.createChooser(shareIntent, "Compartilhar diagnóstico N LIVE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }\n            .onFailure { Log.e(TAG, "Unable to share diagnostics report", it) }\n    }\n\n    private fun showDiagnosticsDialog() {
+        runCatching {
+            AlertDialog.Builder(this)
+                .setTitle("Supervisão técnica — N LIVE")
+                .setMessage(diagnostics.reportText())
+                .setPositiveButton("Compartilhar relatório") { _, _ -> shareDiagnosticsReport() }
+                .setNegativeButton("Fechar", null)
+                .show()
+        }.onFailure { Log.e(TAG, "Unable to show diagnostics", it) }
+    }
+
+    private fun shareDiagnosticsReport() {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Relatório técnico N LIVE")
+            putExtra(Intent.EXTRA_TEXT, diagnostics.reportText())
+        }
+        runCatching {
+            startActivity(Intent.createChooser(sendIntent, "Compartilhar relatório N LIVE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Log.e(TAG, "Unable to share diagnostics", it) }
+    }
+
+    private fun hideFloatingControls() {
         floatingControls?.hide()
         floatingControls = null
     }
@@ -155,6 +186,7 @@ class LiveStreamForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching { diagnostics.stop() }
         hideFloatingControls()
         Log.w(TAG, "Foreground service destroyed")
         super.onDestroy()
