@@ -43,7 +43,7 @@ class FloatingControlOverlay(
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val barHeight = dp(58)
-    private val bubbleSize = dp(42)
+    private val bubbleSize = dp(56)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -102,10 +102,18 @@ class FloatingControlOverlay(
     }
 
     private val profileBubble = FrameLayout(context).apply {
-        background = GradientDrawable().apply {
+        // The floating control is a 56dp circle with a real gradient ring.
+        // Padding keeps the logo/fallback content inside the ring instead of covering it.
+        setPadding(dp(3), dp(3), dp(3), dp(3))
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                0xFFFF8A00.toInt(),
+                0xFFFF3D71.toInt(),
+                0xFF8B5CF6.toInt()
+            )
+        ).apply {
             shape = GradientDrawable.OVAL
-            setColor(0xFF252B35.toInt())
-            setStroke(dp(2), 0xFFFF8A00.toInt())
         }
         clipToOutline = true
         contentDescription = "Abrir controles do N LIVE"
@@ -116,6 +124,11 @@ class FloatingControlOverlay(
 
     private val fallbackLabel = TextView(context).apply {
         text = "N"
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xFF252B35.toInt())
+        }
+        clipToOutline = true
         setTextColor(Color.WHITE)
         textSize = 21f
         gravity = Gravity.CENTER
@@ -125,6 +138,11 @@ class FloatingControlOverlay(
 
     private val logoView = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xFF252B35.toInt())
+        }
+        clipToOutline = true
         visibility = View.GONE
         layoutParams = FrameLayout.LayoutParams(-1, -1)
     }
