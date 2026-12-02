@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.AiExecutionMode
@@ -15,6 +16,7 @@ import com.example.domain.model.FilterSensitivity
 import com.example.domain.model.QuotaUsageState
 import com.example.domain.model.StreamFormat
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -95,6 +97,7 @@ class PreferencesRepository(private val context: Context) {
         val QUOTA_DATE = stringPreferencesKey("quota_utc_date")
         val QUOTA_UNITS = intPreferencesKey("quota_units_today")
         val QUOTA_UPLOADS = intPreferencesKey("quota_uploads_today")
+        val YT_QUOTA_BLOCKED_UNTIL = longPreferencesKey("youtube_quota_blocked_until_ms")
     }
 
     val preferencesFlow: Flow<StudioPreferences> = context.studioDataStore.data.map { prefs ->
@@ -231,6 +234,27 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.QUOTA_UNITS] = currentUnits + units
             prefs[Keys.QUOTA_UPLOADS] = currentUploads + if (isUpload) 1 else 0
         }
+    }
+
+    /**
+     * Returns the persisted YouTube API quota lock, clearing it automatically
+     * after the next Pacific-time daily quota reset.
+     */
+    suspend fun getYouTubeQuotaBlockedUntilMs(): Long? {
+        val blockedUntil = context.studioDataStore.data.first()[Keys.YT_QUOTA_BLOCKED_UNTIL]
+            ?: return null
+        if (System.currentTimeMillis() >= blockedUntil) {
+            context.studioDataStore.edit { it.remove(Keys.YT_QUOTA_BLOCKED_UNTIL) }
+            return null
+        }
+        return blockedUntil
+    }
+
+    /** Persist a circuit breaker until YouTube's next daily quota reset. */
+    suspend fun blockYouTubeQuotaUntilDailyReset(): Long {
+        val blockedUntil = com.example.network.YouTubeQuotaPolicy.nextDailyResetAtMs()
+        context.studioDataStore.edit { it[Keys.YT_QUOTA_BLOCKED_UNTIL] = blockedUntil }
+        return blockedUntil
     }
 
     private fun currentUtcDateKey(): String {
