@@ -292,9 +292,9 @@ class StudioRepository(
                         ?: throw IllegalStateException("A autenticação do YouTube expirou. Reconecte a conta e tente novamente.")
                     val response = apiService.transitionBroadcast("Bearer $token", ytStatus, ytId)
                     if (!response.isSuccessful) {
-                        val detail = response.errorBody()?.string().orEmpty().take(500)
+                        // Avoid persisting arbitrary server response bodies in session logs or UI state.
                         throw IllegalStateException(
-                            "O YouTube recusou a transição para $ytStatus (HTTP ${response.code()})${if (detail.isBlank()) "" else ": $detail"}"
+                            "O YouTube recusou a transição para $ytStatus (HTTP ${response.code()})."
                         )
                     }
                     prefsRepo.recordQuotaUsage(1)
@@ -645,7 +645,7 @@ class StudioRepository(
             logEvent("PublishAPI", "INFO", "Vídeo enviado ao YouTube (${done.youtubeVideoId}) — ${newStatus.label}")
             Result.success(done)
         } else {
-            val errMsg = "Erro YouTube (${resp.code()}): ${resp.errorBody()?.string().orEmpty()}"
+            val errMsg = "Erro YouTube (HTTP ${resp.code()})."
             val failed = item.copy(
                 status = PublicationStatus.ERROR.name,
                 lastError = errMsg,
