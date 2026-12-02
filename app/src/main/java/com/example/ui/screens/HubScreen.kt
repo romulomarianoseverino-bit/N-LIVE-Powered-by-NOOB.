@@ -49,6 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import android.os.Build
+import android.widget.Toast
+import org.json.JSONObject
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -316,7 +319,39 @@ private fun SettingsAndSecuritySubView(
             viewModel.googleAuthorizationCancelled()
         }
     }
-    var backupPreviewJson by remember { mutableStateOf<String?>(null) }
+    var pendingExportContent by remember { mutableStateOf<String?>(null) }
+    val jsonDownloadLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val content = pendingExportContent
+        if (uri != null && content != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    ?: error("Não foi possível abrir o arquivo escolhido.")
+            }.onSuccess {
+                Toast.makeText(context, "JSON salvo. Escolha Downloads como destino.", Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(context, "Falha ao salvar JSON: ${it.localizedMessage}", Toast.LENGTH_LONG).show()
+            }
+        }
+        pendingExportContent = null
+    }
+    val reportDownloadLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        val content = pendingExportContent
+        if (uri != null && content != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    ?: error("Não foi possível abrir o arquivo escolhido.")
+            }.onSuccess {
+                Toast.makeText(context, "Relatório salvo. Escolha Downloads como destino.", Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(context, "Falha ao salvar relatório: ${it.localizedMessage}", Toast.LENGTH_LONG).show()
+            }
+        }
+        pendingExportContent = null
+    }
     var showImplementationReport by remember { mutableStateOf(false) }
 
     Column(
@@ -500,22 +535,64 @@ private fun SettingsAndSecuritySubView(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { viewModel.exportBackupJson { backupPreviewJson = it } },
-                        modifier = Modifier.weight(1f)
+                        onClick = {
+                            viewModel.exportBackupJson { backup ->
+                                val diagnostic = JSONObject(backup).apply {
+                                    put("app", "N LIVE")
+                                    put("device", JSONObject().apply {
+                                        put("manufacturer", Build.MANUFACTURER)
+                                        put("model", Build.MODEL)
+                                        put("androidVersion", Build.VERSION.RELEASE)
+                                        put("sdk", Build.VERSION.SDK_INT)
+                                    })
+                                    put("recentLogs", org.json.JSONArray().apply {
+                                        logs.take(300).forEach { entry ->
+                                            put(JSONObject().apply {
+                                                put("timestampMs", entry.createdAtMs)
+                                                put("level", entry.level)
+                                                put("tag", entry.tag)
+                                                put("message", entry.message)
+                                            })
+                                        }
+                                    })
+                                }
+                                pendingExportContent = diagnostic.toString(2)
+                                jsonDownloadLauncher.launch("N-LIVE-diagnostico-${System.currentTimeMillis()}.json")
+                            }
+                        },
+                        modifier = Modifier.weight(1f).testTag("download_diagnostic_json")
                     ) {
                         Icon(Icons.Default.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Backup JSON")
+                        Text("Baixar JSON")
                     }
                     OutlinedButton(
-                        onClick = { showImplementationReport = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("open_implementation_report_button")
+                        onClick = {
+                            val report = buildString {
+                                appendLine("RELATÓRIO DE ERROS — N LIVE")
+                                appendLine("Gerado em: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}")
+                                appendLine("Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}")
+                                appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+                                appendLine("Eventos locais incluídos: ${logs.size.coerceAtMost(500)}")
+                                appendLine()
+                                if (logs.isEmpty()) {
+                                    appendLine("Nenhum evento local foi registrado pelo aplicativo.")
+                                } else {
+                                    logs.take(500).forEach { entry ->
+                                        appendLine("[${entry.createdAtMs}] [${entry.level}] [${entry.tag}] ${entry.message}")
+                                    }
+                                }
+                                appendLine()
+                                appendLine("Observação: contém somente eventos registrados pelo N LIVE; não inclui senhas, tokens OAuth ou chave RTMP.")
+                            }
+                            pendingExportContent = report
+                            reportDownloadLauncher.launch("N-LIVE-relatorio-erros-${System.currentTimeMillis()}.txt")
+                        },
+                        modifier = Modifier.weight(1f).testTag("download_error_report")
                     ) {
                         Icon(Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Relatório Técnico")
+                        Text("Baixar relatório")
                     }
                 }
             }
