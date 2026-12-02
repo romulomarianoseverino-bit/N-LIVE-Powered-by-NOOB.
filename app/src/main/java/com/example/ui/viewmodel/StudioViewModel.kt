@@ -190,7 +190,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 chatPollingJob?.cancel()
                 chatPollingJob = null
 
-                if (reason == LiveStreamEngine.NOTIFICATION_STOP_REASON) {
+                if (reason == LiveStreamEngine.NOTIFICATION_STOP_REASON ||
+                    reason == LiveStreamEngine.SCREEN_CAPTURE_STOP_REASON
+                ) {
                     val endedSession = current.copy(lifecycleState = StreamLifecycleState.ENDED.name)
                     val transitionResult = if (current.lifecycleState == StreamLifecycleState.LIVE.name) {
                         repo.transitionYouTubeBroadcast(endedSession, StreamLifecycleState.ENDED)
@@ -201,7 +203,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     _activeSession.value = endedSession
                     transitionResult.fold(
                         onSuccess = {
-                            postFeedback("Transmissão encerrada pela notificação.")
+                            if (reason == LiveStreamEngine.SCREEN_CAPTURE_STOP_REASON) {
+                                LiveStreamForegroundService.stop(app)
+                                postFeedback("A captura de tela foi interrompida pelo sistema ou por você; a transmissão foi encerrada.")
+                            } else {
+                                postFeedback("Transmissão encerrada pela notificação.")
+                            }
                         },
                         onFailure = { error ->
                             postFeedback(
