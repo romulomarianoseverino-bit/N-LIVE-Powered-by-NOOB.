@@ -129,7 +129,7 @@ class LiveStreamForegroundService : Service() {
                     val audio = (application as LivePulseApplication).audioEngine.state.value
                     audio.micGain to audio.musicTargetGain
                 },
-                onMicVolumeChange = { value ->
+                diagnosticsSummaryProvider = { diagnostics.summary() },\n                onShowDiagnostics = { showDiagnosticsDialog() },\n                onShareDiagnostics = { shareDiagnosticsReport() },\n                onMicVolumeChange = { value ->
                     (application as LivePulseApplication).audioEngine.setManualMicVolume(value)
                     engine.updateAudioMix(value)
                 },
@@ -142,7 +142,7 @@ class LiveStreamForegroundService : Service() {
             .onFailure { Log.e(TAG, "Unable to show floating controls", it) }
     }
 
-    private fun hideFloatingControls() {
+    private fun showDiagnosticsDialog() {\n        runCatching {\n            AlertDialog.Builder(this)\n                .setTitle("Supervisão técnica — N LIVE")\n                .setMessage(diagnostics.reportText())\n                .setPositiveButton("Compartilhar relatório") { _, _ -> shareDiagnosticsReport() }\n                .setNegativeButton("Fechar", null)\n                .show()\n        }.onFailure { Log.e(TAG, "Unable to show diagnostics", it) }\n    }\n\n    private fun shareDiagnosticsReport() {\n        val shareIntent = Intent(Intent.ACTION_SEND).apply {\n            type = "text/plain"\n            putExtra(Intent.EXTRA_SUBJECT, "Relatório técnico N LIVE")\n            putExtra(Intent.EXTRA_TEXT, diagnostics.reportText())\n            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n        }\n        runCatching { startActivity(Intent.createChooser(shareIntent, "Compartilhar diagnóstico N LIVE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }\n            .onFailure { Log.e(TAG, "Unable to share diagnostics report", it) }\n    }\n\n    private fun hideFloatingControls() {
         floatingControls?.hide()
         floatingControls = null
     }
