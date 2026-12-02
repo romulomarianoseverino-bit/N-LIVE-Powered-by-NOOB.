@@ -38,6 +38,7 @@ import com.example.network.VideoUploadSnippet
 import com.example.network.VideoUploadStatus
 import com.example.network.YouTubeApiService
 import com.example.network.YouTubeOAuthManager
+import com.example.network.YouTubeQuotaPolicy
 import com.example.service.LiveStreamForegroundService
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -119,6 +120,26 @@ class StudioRepository(
         privacyStatus: String,
         thumbnailUri: String?
     ): BroadcastSessionEntity {
+        val blockedUntil = prefsRepo.getYouTubeQuotaBlockedUntilMs()
+        if (blockedUntil != null) {
+            val blockedSession = BroadcastSessionEntity(
+                format = format.name,
+                title = title.ifBlank { "Live ${format.shortLabel}" },
+                description = description,
+                categoryId = categoryId,
+                privacyStatus = privacyStatus,
+                thumbnailUri = thumbnailUri,
+                lifecycleState = StreamLifecycleState.ERROR.name
+            )
+            val blockedId = dao.insertSession(blockedSession)
+            logEvent(
+                "YouTubeAPI",
+                "WARNING",
+                "A cota diária da API do YouTube foi esgotada. O N LIVE suspendeu novas tentativas de criação até a renovação diária."
+            )
+            return blockedSession.copy(id = blockedId)
+        }
+
         val prefs = prefsRepo.preferencesFlow.first()
         val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId)
 
@@ -157,10 +178,22 @@ class StudioRepository(
         )
         val bResp = apiService.insertLiveBroadcast("Bearer $token", body = broadcastReq)
         prefsRepo.recordQuotaUsage(1)
+        val broadcastErrorBody = if (!bResp.isSuccessful) {
+            runCatching { bResp.errorBody()?.string() }.getOrNull()
+        } else null
+        val quotaExceeded = YouTubeQuotaPolicy.isQuotaExceeded(bResp.code(), broadcastErrorBody)
+        if (quotaExceeded) {
+            prefsRepo.blockYouTubeQuotaUntilDailyReset()
+        }
 
         if (!bResp.isSuccessful || bResp.body()?.id == null) {
-            // Do not persist raw API error bodies; keep logs free of server-provided sensitive data.
-            logEvent("YouTubeAPI", "ERROR", "Falha ao criar liveBroadcast (HTTP ${bResp.code()}).")
+            // Never persist arbitrary API error bodies; they may contain private server details.
+            val safeMessage = if (quotaExceeded) {
+                "A cota diária da API do YouTube foi esgotada. Novas tentativas de criação foram suspensas até a renovação diária."
+            } else {
+                "Falha ao criar liveBroadcast (HTTP ${bResp.code()})."
+            }
+            logEvent("YouTubeAPI", if (quotaExceeded) "WARNING" else "ERROR", safeMessage)
             val fallback = BroadcastSessionEntity(
                 format = format.name,
                 title = title,
