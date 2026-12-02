@@ -6,6 +6,8 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.example.domain.model.StreamFormat
 import com.pedro.common.ConnectChecker
@@ -44,6 +46,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     private var rtmpCamera2: RtmpCamera2? = null
     private var rtmpDisplay: GenericStream? = null
     private var screenMediaProjection: MediaProjection? = null
+    private var screenProjectionCallback: MediaProjection.Callback? = null
     private var screenMixAudioSource: MixAudioSource? = null
     @Volatile private var configuredMicrophoneGain = 0.9f
     private var attachedView: OpenGlView? = null
@@ -196,6 +199,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val projection = manager.getMediaProjection(resultCode, resultData)
             ?: throw IllegalStateException("O Android não autorizou a captura da tela")
+        screenMediaProjection = projection
 
         val stream = GenericStream(context, this, NoVideoSource(), MicrophoneSource()).apply {
             // MediaProjection may produce frames only when the display changes.
@@ -218,6 +222,27 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 noiseSuppressor = true
             )) { "Não foi possível preparar o microfone" }
 
+            val projectionCallback = object : MediaProjection.Callback() {
+                override fun onStop() {
+                    val wasLiveActive = _state.value.isConnecting || _state.value.isStreaming
+                    runCatching { if (stream.isRecording) stream.stopRecord() }
+                    runCatching { if (stream.isStreaming) stream.stopStream() }
+                    releaseScreenStream(stream, stopProjection = false)
+                    _state.value = _state.value.copy(
+                        isPreviewActive = false,
+                        isConnecting = false,
+                        isStreaming = false,
+                        isRecordingLocal = false,
+                        isRecordingPaused = false,
+                        currentBitrateBps = 0L,
+                        localRecordingPath = null,
+                        connectionMessage = "Captura de tela interrompida pelo Android ou pelo usuário"
+                    )
+                    if (wasLiveActive) onStreamDisconnected?.invoke(SCREEN_CAPTURE_STOP_REASON)
+                }
+            }
+            projection.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
+            screenProjectionCallback = projectionCallback
             stream.changeVideoSource(ScreenSource(context, projection))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val mixSource = MixAudioSource(projection).apply {
@@ -245,19 +270,20 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 stream.changeAudioSource(MicrophoneSource())
                 screenMixAudioSource = null
             }
-            screenMediaProjection = projection
             return stream
         } catch (error: Exception) {
-            screenMixAudioSource = null
-            runCatching { stream.release() }
-            runCatching { projection.stop() }
+            releaseScreenStream(stream)
             throw error
         }
     }
 
-    private fun releaseScreenStream(stream: GenericStream?) {
+    private fun releaseScreenStream(stream: GenericStream?, stopProjection: Boolean = true) {
+        val projection = screenMediaProjection
+        val callback = screenProjectionCallback
+        if (callback != null) runCatching { projection?.unregisterCallback(callback) }
+        screenProjectionCallback = null
         runCatching { stream?.release() }
-        runCatching { screenMediaProjection?.stop() }
+        if (stopProjection) runCatching { projection?.stop() }
         screenMediaProjection = null
         if (rtmpDisplay === stream || stream == null) screenMixAudioSource = null
         if (rtmpDisplay === stream) rtmpDisplay = null
@@ -550,5 +576,6 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     companion object {
         private const val TAG = "NLiveStreamDiag"
         const val NOTIFICATION_STOP_REASON = "Encerrada pela ação da notificação"
+        const val SCREEN_CAPTURE_STOP_REASON = "Captura de tela interrompida pelo Android ou pelo usuário"
     }
 }
