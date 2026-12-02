@@ -35,7 +35,10 @@ class FloatingControlOverlay(
     private val onStopRecording: () -> Unit,
     private val onStartRecording: () -> Unit,
     private val onStopLive: () -> Unit,
-    private val stateProvider: () -> Triple<Boolean, Boolean, Boolean>
+    private val stateProvider: () -> Triple<Boolean, Boolean, Boolean>,
+    private val audioVolumeProvider: () -> Pair<Float, Float>,
+    private val onMicVolumeChange: (Float) -> Unit,
+    private val onMusicVolumeChange: (Float) -> Unit
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -146,6 +149,8 @@ class FloatingControlOverlay(
     private val stopLiveButton = panelActionButton()
     private val statusText = bodyText()
     private val settingsStatus = bodyText()
+    private val micVolumeLabel = bodyText()
+    private val musicVolumeLabel = bodyText()
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -213,6 +218,20 @@ class FloatingControlOverlay(
         settingsPanel.addView(infoCard("Captura de tela do Android", "A transmissão da tela continua sendo o modo principal."))
         settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
         settingsPanel.addView(infoCard("Ainda não disponível", "O mecanismo atual pausa somente a gravação local. A transmissão RTMP não será apresentada como pausável até existir suporte real."))
+        settingsPanel.addView(panelActionLabel("CONTROLES DE ÁUDIO"))
+        settingsPanel.addView(volumeStepper("MICROFONE", micVolumeLabel, { delta ->
+            val current = audioVolumeProvider().first
+            onMicVolumeChange((current + delta).coerceIn(0f, 1.2f))
+            refresh()
+        }))
+        settingsPanel.addView(volumeStepper("MÚSICA DO CANAL", musicVolumeLabel, { delta ->
+            val current = audioVolumeProvider().second
+            onMusicVolumeChange((current + delta).coerceIn(0f, 1f))
+            refresh()
+        }))
+        settingsPanel.addView(bodyText().apply {
+            text = "Use − e + para ajustar o volume em passos de 5%. Microfone: até 120%; música: até 100%."
+        })
         settingsPanel.addView(panelActionLabel("CONTAGEM DE ESPECTADORES"))
         settingsPanel.addView(infoCard("Não fornecida pelo serviço", "O indicador ficará como — enquanto o app não receber esse dado do YouTube."))
 
@@ -322,6 +341,9 @@ class FloatingControlOverlay(
         liveLabel.text = if (streaming) "AO VIVO" else "N LIVE"
         liveDot.setTextColor(if (streaming) 0xFFFF4351.toInt() else 0xFF9AA3AF.toInt())
         viewersLabel.text = "  ◉ —"
+        val (micVolume, musicVolume) = audioVolumeProvider()
+        micVolumeLabel.text = "${(micVolume * 100).toInt()}%"
+        musicVolumeLabel.text = "${(musicVolume * 100).toInt()}%"
         stopLiveButton.alpha = if (streaming) 1f else 0.5f
     }
 
@@ -427,6 +449,37 @@ class FloatingControlOverlay(
         layoutParams = LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6)
         }
+    }
+
+    private fun volumeStepper(label: String, valueView: TextView, onChange: (Float) -> Unit) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(10), dp(5), dp(10), dp(5))
+        background = rounded(0xFFEDEFF3.toInt(), 12)
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) }
+        addView(TextView(context).apply {
+            text = label
+            setTextColor(0xFF252A32.toInt())
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        addView(actionText("−", 22f).apply {
+            background = rounded(0xFFDDE1E8.toInt(), 10)
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(6) }
+            setOnClickListener { onChange(-0.05f) }
+        })
+        valueView.apply {
+            gravity = Gravity.CENTER
+            setTextColor(0xFF171A20.toInt())
+            textSize = 14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        addView(valueView, LinearLayout.LayoutParams(dp(48), dp(42)))
+        addView(actionText("+", 22f).apply {
+            background = rounded(0xFFDDE1E8.toInt(), 10)
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(6) }
+            setOnClickListener { onChange(0.05f) }
+        })
     }
 
     private fun infoCard(title: String, description: String) = LinearLayout(context).apply {
