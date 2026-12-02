@@ -117,6 +117,13 @@ class LiveStreamForegroundService : Service() {
                     }
                 },
                 onStartRecording = { engine.startLocalRecordingWhileStreaming(System.currentTimeMillis()); floatingControls?.update() },
+                onStopLive = {
+                    engine.stopAll("Encerrada pelos controles flutuantes")
+                    floatingControls?.hide()
+                    floatingControls = null
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                },
                 stateProvider = { Triple(engine.state.value.isRecordingLocal, engine.state.value.isRecordingPaused, engine.isScreenCaptureStreaming()) }
             )
         }
