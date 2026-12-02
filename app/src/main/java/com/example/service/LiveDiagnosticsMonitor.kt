@@ -29,6 +29,8 @@ class LiveDiagnosticsMonitor(
     private var lastConnecting: Boolean? = null
     private var lastBitrateWarningAt = 0L
     private var lastSample = "Aguardando início da transmissão"
+    private var latestAlert: String? = null
+    private var latestAlertLevel: String? = null
     private var lastReport: File? = null
 
     private val clock = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -49,6 +51,8 @@ class LiveDiagnosticsMonitor(
         lastStreaming = null
         lastConnecting = null
         lastBitrateWarningAt = 0L
+        latestAlert = null
+        latestAlertLevel = null
         addEvent("INFO", "Supervisão técnica iniciada")
         sample()
         handler.removeCallbacks(sampler)
@@ -122,6 +126,7 @@ class LiveDiagnosticsMonitor(
             append("\nRede: ")
             append(network)
             append("\nOcorrências registradas: ${events.size}")
+            latestAlert?.let { append("\nAlerta $latestAlertLevel: $it") }
         }
     }
 
@@ -141,6 +146,10 @@ class LiveDiagnosticsMonitor(
     @Synchronized
     private fun addEvent(level: String, message: String) {
         events.addLast("${clock.format(Date())} [${level}] ${message}")
+        if (level == "ERRO" || level == "ATENÇÃO") {
+            latestAlert = message
+            latestAlertLevel = level
+        }
         while (events.size > MAX_EVENTS) events.removeFirst()
     }
 
