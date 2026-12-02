@@ -221,7 +221,7 @@ class FloatingControlOverlay(
         settingsPanel.addView(panelActionLabel("CONTROLES DE ÁUDIO"))
         settingsPanel.addView(volumeStepper("MICROFONE", micVolumeLabel, { delta ->
             val current = audioVolumeProvider().first
-            onMicVolumeChange((current + delta).coerceIn(0f, 1.2f))
+            onMicVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
         }))
         settingsPanel.addView(volumeStepper("MÚSICA DO CANAL", musicVolumeLabel, { delta ->
@@ -230,7 +230,7 @@ class FloatingControlOverlay(
             refresh()
         }))
         settingsPanel.addView(bodyText().apply {
-            text = "Use − e + para ajustar o volume em passos de 5%. Microfone: até 120%; música: até 100%."
+            text = "Use − e + para ajustar o volume em passos de 5%. Microfone e música: até 100%."
         })
         settingsPanel.addView(panelActionLabel("CONTAGEM DE ESPECTADORES"))
         settingsPanel.addView(infoCard("Não fornecida pelo serviço", "O indicador ficará como — enquanto o app não receber esse dado do YouTube."))
