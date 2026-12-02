@@ -25,7 +25,7 @@ import android.widget.TextView
  * - main controls panel;
  * - separate settings/status page.
  *
- * Live pause keeps RTMP connected by showing a pause slate and silencing audio.
+ * Live pause keeps RTMP connected while the outgoing video is muted and audio silenced.
  * Local recording pause remains a separate control.
  */
 class FloatingControlOverlay(
@@ -249,7 +249,7 @@ class FloatingControlOverlay(
         settingsPanel.addView(panelActionLabel("FONTE DE VÍDEO"))
         settingsPanel.addView(infoCard("Captura de tela do Android", "A transmissão da tela continua sendo o modo principal."))
         settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
-        settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto a tela mostra o aviso de pausa e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
+        settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto o vídeo enviado é ocultado e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
         settingsPanel.addView(panelActionLabel("CONTROLES DE ÁUDIO"))
         settingsPanel.addView(volumeStepper("MICROFONE", micVolumeLabel, { delta ->
             val current = audioVolumeProvider().first
@@ -393,7 +393,7 @@ class FloatingControlOverlay(
 
         val currentStatus = when {
             !streaming -> "Aguardando a captura de tela e a conexão RTMP."
-            livePaused -> "Live conectada. Tela de pausa exibida e áudio silenciado."
+            livePaused -> "Live conectada. Vídeo ocultado e áudio silenciado."
             paused -> "Live ativa. A gravação local está pausada."
             recording -> "Live ativa e gravação local em andamento."
             else -> "Captura de tela transmitindo ao YouTube."

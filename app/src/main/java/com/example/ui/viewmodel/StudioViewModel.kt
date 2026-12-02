@@ -412,7 +412,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun pauseLive() {
         val paused = liveStreamEngine.pauseLive()
         postFeedback(
-            if (paused) "Live mantida conectada. A tela de pausa está sendo exibida e o áudio foi silenciado."
+            if (paused) "Live mantida conectada. O vídeo enviado foi ocultado e o áudio foi silenciado."
             else "Não foi possível pausar a transmissão neste momento."
         )
     }
@@ -421,7 +421,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val resumed = liveStreamEngine.resumeLive()
         postFeedback(
             if (resumed) "Captura do jogo e áudio retomados."
-            else "Não foi possível retomar a captura. A tela de pausa foi mantida."
+            else "Não foi possível retomar a captura neste momento."
         )
     }
 

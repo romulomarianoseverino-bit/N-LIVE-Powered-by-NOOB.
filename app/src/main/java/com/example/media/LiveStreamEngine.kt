@@ -2,11 +2,6 @@ package com.example.media
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -19,7 +14,6 @@ import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.audio.CustomAudioEffect
-import com.pedro.encoder.input.sources.video.BitmapSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.base.recording.RecordController
@@ -56,7 +50,6 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     private var screenMediaProjection: MediaProjection? = null
     private var screenProjectionCallback: MediaProjection.Callback? = null
     private var screenMixAudioSource: MixAudioSource? = null
-    private var activeScreenFormat: StreamFormat? = null
     @Volatile private var configuredMicrophoneGain = 0.9f
     private var attachedView: OpenGlView? = null
 
@@ -299,7 +292,6 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         screenMediaProjection = null
         if (rtmpDisplay === stream || stream == null) screenMixAudioSource = null
         if (rtmpDisplay === stream) rtmpDisplay = null
-        activeScreenFormat = null
     }
 
     /** Records the Android screen locally without starting an RTMP/YouTube broadcast. */
@@ -365,9 +357,10 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     /**
-     * Pauses live content without disconnecting RTMP: a branded slate replaces
-     * the screen capture and outgoing audio is silenced until the user resumes.
-     * The YouTube broadcast remains connected; this is not a YouTube lifecycle pause.
+     * Pauses the outgoing content without disconnecting RTMP. RootEncoder's GL
+     * encoder mute keeps the existing MediaProjection/VirtualDisplay alive, avoiding
+     * a second VirtualDisplay request when the user resumes on Android 14+.
+     * The outgoing audio is silenced until the user resumes.
      */
     fun canPauseLive(): Boolean =
         _state.value.isStreaming && _state.value.isPauseSupported &&
@@ -375,18 +368,17 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
 
     fun pauseLive(): Boolean {
         val stream = rtmpDisplay ?: return false
-        val format = activeScreenFormat ?: return false
         if (!canPauseLive()) return false
         if (_state.value.isLivePaused) return true
 
         return runCatching {
             setScreenAudioPaused(stream, true)
-            stream.changeVideoSource(BitmapSource(createPauseSlate(format)))
+            stream.getGlInterface().muteVideo()
             _state.value = _state.value.copy(
                 isLivePaused = true,
-                connectionMessage = "Live conectada; tela de pausa exibida e áudio silenciado."
+                connectionMessage = "Live conectada; vídeo ocultado e áudio silenciado."
             )
-            Log.i(TAG, "Live content paused with slate; RTMP connection retained")
+            Log.i(TAG, "Live content paused with encoder video mute; RTMP connection retained")
             true
         }.getOrElse { error ->
             setScreenAudioPaused(stream, false)
@@ -397,11 +389,10 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
 
     fun resumeLive(): Boolean {
         val stream = rtmpDisplay ?: return false
-        val projection = screenMediaProjection ?: return false
         if (!stream.isStreaming || !_state.value.isLivePaused) return false
 
         return runCatching {
-            stream.changeVideoSource(ScreenSource(context, projection))
+            stream.getGlInterface().unMuteVideo()
             setScreenAudioPaused(stream, false)
             stream.requestKeyframe()
             _state.value = _state.value.copy(
@@ -411,7 +402,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             Log.i(TAG, "Live content resumed; screen capture restored")
             true
         }.getOrElse { error ->
-            Log.e(TAG, "Could not resume live content; remaining on pause slate", error)
+            Log.e(TAG, "Could not resume live content", error)
             false
         }
     }
@@ -426,33 +417,6 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 source.microphoneVolume = if (paused) 0f else configuredMicrophoneGain
             }
         }
-    }
-
-    private fun createPauseSlate(format: StreamFormat): Bitmap {
-        val width = format.width.coerceAtLeast(2)
-        val height = format.height.coerceAtLeast(2)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val centerX = width / 2f
-        val scale = minOf(width, height).toFloat()
-        canvas.drawColor(Color.rgb(12, 16, 25))
-        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 61, 113) }
-        canvas.drawCircle(centerX, height * 0.34f, scale * 0.055f, accent)
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textAlign = Paint.Align.CENTER
-            textSize = scale * 0.075f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        }
-        canvas.drawText("N LIVE", centerX, height * 0.54f, titlePaint)
-        val messagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(230, 234, 242)
-            textAlign = Paint.Align.CENTER
-            textSize = scale * 0.038f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        }
-        canvas.drawText("TRANSMISSÃO PAUSADA", centerX, height * 0.66f, messagePaint)
-        return bitmap
     }
 
     fun startLocalRecordingWhileStreaming(sessionId: Long): String? {
@@ -523,7 +487,6 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             return false
         }
         rtmpDisplay = display
-        activeScreenFormat = format
         return runCatching {
 
             if (recordLocally) {
