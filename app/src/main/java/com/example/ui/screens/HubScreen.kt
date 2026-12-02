@@ -319,6 +319,7 @@ private fun SettingsAndSecuritySubView(
             viewModel.googleAuthorizationCancelled()
         }
     }
+    var backupPreviewJson by remember { mutableStateOf<String?>(null) }
     var pendingExportContent by remember { mutableStateOf<String?>(null) }
     val jsonDownloadLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
