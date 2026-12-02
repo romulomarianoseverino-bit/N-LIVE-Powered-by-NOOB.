@@ -250,12 +250,12 @@ class FloatingControlOverlay(
         settingsPanel.addView(bodyText().apply {
             text = "Use − e + para ajustar o volume em passos de 5%. Microfone e música: até 100%."
         })
-        settingsPanel.addView(panelActionLabel("CONTAGEM DE ESPECTADORES"))
+        settingsPanel.addView(panelActionLabel("MODO DE SUPERVISÃO (PROVISÓRIO)"))\n        settingsPanel.addView(infoCard("Diagnóstico automático", "Registra estado da conexão, bitrate, memória do aplicativo e mudanças importantes durante a transmissão. Não grava áudio, vídeo ou mensagens do chat."))\n        settingsPanel.addView(diagnosticsStatus)\n        diagnosticsButton.text = "Ver diagnóstico e compartilhar relatório"\n        settingsPanel.addView(diagnosticsButton)\n        diagnosticsButton.setOnClickListener { onShowDiagnostics() }\n        settingsPanel.addView(panelActionLabel("CONTAGEM DE ESPECTADORES"))
         settingsPanel.addView(infoCard("Não fornecida pelo serviço", "O indicador ficará como — enquanto o app não receber esse dado do YouTube."))
 
         profileBubble.setOnClickListener { showPage(if (page == Page.MAIN) Page.CLOSED else Page.MAIN) }
         toolbar.setOnClickListener { showPage(if (page == Page.MAIN) Page.CLOSED else Page.MAIN) }
-        settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
+        settingsButton.setOnClickListener { showPage(Page.SETTINGS) }\n        diagnosticsButton.setOnLongClickListener { onShareDiagnostics(); true }
 
         recordButton.setOnClickListener {
             onStartRecording()
@@ -354,7 +354,7 @@ class FloatingControlOverlay(
             else -> "Captura de tela transmitindo ao YouTube."
         }
         statusText.text = currentStatus
-        settingsStatus.text = currentStatus
+        settingsStatus.text = currentStatus\n        diagnosticsStatus.text = diagnosticsSummaryProvider()
         liveDot.text = if (streaming) "●" else "○"
         liveLabel.text = if (streaming) "AO VIVO" else "N LIVE"
         liveDot.setTextColor(if (streaming) 0xFFFF4351.toInt() else 0xFF9AA3AF.toInt())
