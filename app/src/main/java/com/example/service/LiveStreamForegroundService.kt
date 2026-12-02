@@ -129,6 +129,10 @@ class LiveStreamForegroundService : Service() {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 },
+                onPauseLive = { engine.pauseLive(); floatingControls?.update() },
+                onResumeLive = { engine.resumeLive(); floatingControls?.update() },
+                livePausedProvider = { engine.state.value.isLivePaused },
+                canPauseLiveProvider = { engine.canPauseLive() },
                 stateProvider = { Triple(engine.state.value.isRecordingLocal, engine.state.value.isRecordingPaused, engine.isScreenCaptureStreaming()) },
                 audioVolumeProvider = {
                     val audio = (application as LivePulseApplication).audioEngine.state.value

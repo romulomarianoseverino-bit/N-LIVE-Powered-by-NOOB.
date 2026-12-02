@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.StayCurrentLandscape
 import androidx.compose.material.icons.filled.StayCurrentPortrait
@@ -422,28 +423,53 @@ fun BroadcastScreen(
                             Text(if (transportState.isRecordingLocal) "Parar gravação" else "Gravar tela")
                         }
                     } else {
-                        Button(
-                            onClick = { viewModel.endActiveBroadcast() },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .testTag("stop_live_button")
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Stop, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Encerrar Live")
-                        }
-                        OutlinedButton(
-                            onClick = { viewModel.markCurrentMoment("Momento ao vivo (${selectedFormat.shortLabel})") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .testTag("mark_moment_button")
-                        ) {
-                            Icon(Icons.Default.BookmarkAdd, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Marcar Momento")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (transportState.isLivePaused) viewModel.resumeLive()
+                                        else viewModel.pauseLive()
+                                    },
+                                    enabled = transportState.isPauseSupported,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("pause_live_button")
+                                ) {
+                                    Icon(
+                                        if (transportState.isLivePaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                        contentDescription = null
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (transportState.isLivePaused) "Retomar" else "Pausar")
+                                }
+                                Button(
+                                    onClick = { viewModel.endActiveBroadcast() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("stop_live_button")
+                                ) {
+                                    Icon(Icons.Default.Stop, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Encerrar Live")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.markCurrentMoment("Momento ao vivo (${selectedFormat.shortLabel})") },
+                                modifier = Modifier.fillMaxWidth().testTag("mark_moment_button")
+                            ) {
+                                Icon(Icons.Default.BookmarkAdd, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Marcar Momento")
+                            }
                         }
                     }
                 }

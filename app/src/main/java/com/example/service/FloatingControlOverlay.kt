@@ -25,8 +25,8 @@ import android.widget.TextView
  * - main controls panel;
  * - separate settings/status page.
  *
- * Pause/resume in this overlay is explicitly for the optional local recording.
- * RootEncoder's current implementation does not pause the RTMP transmission.
+ * Live pause keeps RTMP connected by showing a pause slate and silencing audio.
+ * Local recording pause remains a separate control.
  */
 class FloatingControlOverlay(
     private val context: Context,
@@ -35,6 +35,10 @@ class FloatingControlOverlay(
     private val onStopRecording: () -> Unit,
     private val onStartRecording: () -> Unit,
     private val onStopLive: () -> Unit,
+    private val onPauseLive: () -> Unit,
+    private val onResumeLive: () -> Unit,
+    private val livePausedProvider: () -> Boolean,
+    private val canPauseLiveProvider: () -> Boolean,
     private val stateProvider: () -> Triple<Boolean, Boolean, Boolean>,
     private val audioVolumeProvider: () -> Pair<Float, Float>,
     private val onMicVolumeChange: (Float) -> Unit,
@@ -163,6 +167,7 @@ class FloatingControlOverlay(
         setOnClickListener { showPage(Page.MAIN) }
     }
 
+    private val livePauseButton = panelActionButton()
     private val recordButton = panelActionButton()
     private val localPauseButton = panelActionButton()
     private val stopRecordingButton = panelActionButton()
@@ -225,6 +230,8 @@ class FloatingControlOverlay(
         panel.addView(mainHeader)
         panel.addView(panelActionLabel("STATUS DA TRANSMISSÃO"))
         panel.addView(statusText)
+        panel.addView(panelActionLabel("TRANSMISSÃO AO VIVO"))
+        panel.addView(livePauseButton)
         panel.addView(panelActionLabel("GRAVAÇÃO LOCAL (OPCIONAL)"))
         panel.addView(recordButton)
         panel.addView(localPauseButton)
@@ -242,7 +249,7 @@ class FloatingControlOverlay(
         settingsPanel.addView(panelActionLabel("FONTE DE VÍDEO"))
         settingsPanel.addView(infoCard("Captura de tela do Android", "A transmissão da tela continua sendo o modo principal."))
         settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
-        settingsPanel.addView(infoCard("Ainda não disponível", "O mecanismo atual pausa somente a gravação local. A transmissão RTMP não será apresentada como pausável até existir suporte real."))
+        settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto a tela mostra o aviso de pausa e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
         settingsPanel.addView(panelActionLabel("CONTROLES DE ÁUDIO"))
         settingsPanel.addView(volumeStepper("MICROFONE", micVolumeLabel, { delta ->
             val current = audioVolumeProvider().first
@@ -279,6 +286,10 @@ class FloatingControlOverlay(
 
         recordButton.setOnClickListener {
             onStartRecording()
+            refresh()
+        }
+        livePauseButton.setOnClickListener {
+            if (livePausedProvider()) onResumeLive() else onPauseLive()
             refresh()
         }
         localPauseButton.setOnClickListener {
@@ -355,6 +366,8 @@ class FloatingControlOverlay(
 
     private fun refresh() {
         val (recording, paused, streaming) = stateProvider()
+        val livePaused = livePausedProvider()
+        val canPauseLive = canPauseLiveProvider()
         if (streaming && liveStartedAtElapsed == null) {
             liveStartedAtElapsed = SystemClock.elapsedRealtime()
         } else if (!streaming) {
@@ -366,6 +379,9 @@ class FloatingControlOverlay(
             "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
         } ?: "00:00"
 
+        livePauseButton.text = if (livePaused) "Retomar transmissão" else "Pausar transmissão"
+        livePauseButton.isEnabled = streaming && canPauseLive
+        livePauseButton.alpha = if (livePauseButton.isEnabled) 1f else 0.5f
         recordButton.text = if (recording) "Gravação local ativa" else "Iniciar gravação local"
         recordButton.isEnabled = !recording && streaming
         localPauseButton.text = if (paused) "Retomar gravação local" else "Pausar gravação local"
@@ -377,6 +393,7 @@ class FloatingControlOverlay(
 
         val currentStatus = when {
             !streaming -> "Aguardando a captura de tela e a conexão RTMP."
+            livePaused -> "Live conectada. Tela de pausa exibida e áudio silenciado."
             paused -> "Live ativa. A gravação local está pausada."
             recording -> "Live ativa e gravação local em andamento."
             else -> "Captura de tela transmitindo ao YouTube."

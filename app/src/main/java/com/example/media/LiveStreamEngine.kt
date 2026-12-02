@@ -2,6 +2,11 @@ package com.example.media
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -14,6 +19,7 @@ import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.audio.CustomAudioEffect
+import com.pedro.encoder.input.sources.video.BitmapSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.base.recording.RecordController
@@ -32,6 +38,8 @@ data class LiveStreamTransportState(
     val isStreaming: Boolean = false,
     val isRecordingLocal: Boolean = false,
     val isRecordingPaused: Boolean = false,
+    val isLivePaused: Boolean = false,
+    val isPauseSupported: Boolean = false,
     val currentBitrateBps: Long = 0L,
     val localRecordingPath: String? = null,
     val connectionMessage: String = "Câmera pronta para transmissão"
@@ -48,6 +56,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     private var screenMediaProjection: MediaProjection? = null
     private var screenProjectionCallback: MediaProjection.Callback? = null
     private var screenMixAudioSource: MixAudioSource? = null
+    private var activeScreenFormat: StreamFormat? = null
     @Volatile private var configuredMicrophoneGain = 0.9f
     private var attachedView: OpenGlView? = null
 
@@ -62,9 +71,10 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         configuredMicrophoneGain = microphoneGain.coerceIn(0f, 1f)
         screenMixAudioSource?.let { source ->
             runCatching {
-                source.microphoneVolume = configuredMicrophoneGain
+                val paused = _state.value.isLivePaused
+                source.microphoneVolume = if (paused) 0f else configuredMicrophoneGain
                 // Music gain is applied once by AudioStudioEngine before playback capture.
-                source.internalVolume = 1f
+                source.internalVolume = if (paused) 0f else 1f
             }.onFailure { Log.w(TAG, "Could not update live audio mix gain", it) }
         }
     }
@@ -234,6 +244,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                         isStreaming = false,
                         isRecordingLocal = false,
                         isRecordingPaused = false,
+                        isLivePaused = false,
+                        isPauseSupported = false,
                         currentBitrateBps = 0L,
                         localRecordingPath = null,
                         connectionMessage = "Captura de tela interrompida pelo Android ou pelo usuário"
@@ -287,6 +299,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         screenMediaProjection = null
         if (rtmpDisplay === stream || stream == null) screenMixAudioSource = null
         if (rtmpDisplay === stream) rtmpDisplay = null
+        activeScreenFormat = null
     }
 
     /** Records the Android screen locally without starting an RTMP/YouTube broadcast. */
@@ -349,6 +362,97 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             _state.value = _state.value.copy(isRecordingPaused = false, connectionMessage = "Gravação em andamento")
             true
         }.getOrDefault(false)
+    }
+
+    /**
+     * Pauses live content without disconnecting RTMP: a branded slate replaces
+     * the screen capture and outgoing audio is silenced until the user resumes.
+     * The YouTube broadcast remains connected; this is not a YouTube lifecycle pause.
+     */
+    fun canPauseLive(): Boolean =
+        _state.value.isStreaming && _state.value.isPauseSupported &&
+            rtmpDisplay?.isStreaming == true && screenMediaProjection != null
+
+    fun pauseLive(): Boolean {
+        val stream = rtmpDisplay ?: return false
+        val format = activeScreenFormat ?: return false
+        if (!canPauseLive()) return false
+        if (_state.value.isLivePaused) return true
+
+        return runCatching {
+            setScreenAudioPaused(stream, true)
+            stream.changeVideoSource(BitmapSource(createPauseSlate(format)))
+            _state.value = _state.value.copy(
+                isLivePaused = true,
+                connectionMessage = "Live conectada; tela de pausa exibida e áudio silenciado."
+            )
+            Log.i(TAG, "Live content paused with slate; RTMP connection retained")
+            true
+        }.getOrElse { error ->
+            setScreenAudioPaused(stream, false)
+            Log.e(TAG, "Could not pause live content", error)
+            false
+        }
+    }
+
+    fun resumeLive(): Boolean {
+        val stream = rtmpDisplay ?: return false
+        val projection = screenMediaProjection ?: return false
+        if (!stream.isStreaming || !_state.value.isLivePaused) return false
+
+        return runCatching {
+            stream.changeVideoSource(ScreenSource(context, projection))
+            setScreenAudioPaused(stream, false)
+            stream.requestKeyframe()
+            _state.value = _state.value.copy(
+                isLivePaused = false,
+                connectionMessage = "Captura de tela e áudio retomados."
+            )
+            Log.i(TAG, "Live content resumed; screen capture restored")
+            true
+        }.getOrElse { error ->
+            Log.e(TAG, "Could not resume live content; remaining on pause slate", error)
+            false
+        }
+    }
+
+    private fun setScreenAudioPaused(stream: GenericStream, paused: Boolean) {
+        when (val source = stream.audioSource) {
+            is MixAudioSource -> {
+                source.microphoneVolume = if (paused) 0f else configuredMicrophoneGain
+                source.internalVolume = if (paused) 0f else 1f
+            }
+            is MicrophoneSource -> {
+                source.microphoneVolume = if (paused) 0f else configuredMicrophoneGain
+            }
+        }
+    }
+
+    private fun createPauseSlate(format: StreamFormat): Bitmap {
+        val width = format.width.coerceAtLeast(2)
+        val height = format.height.coerceAtLeast(2)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val centerX = width / 2f
+        val scale = minOf(width, height).toFloat()
+        canvas.drawColor(Color.rgb(12, 16, 25))
+        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 61, 113) }
+        canvas.drawCircle(centerX, height * 0.34f, scale * 0.055f, accent)
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = scale * 0.075f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        }
+        canvas.drawText("N LIVE", centerX, height * 0.54f, titlePaint)
+        val messagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(230, 234, 242)
+            textAlign = Paint.Align.CENTER
+            textSize = scale * 0.038f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        canvas.drawText("TRANSMISSÃO PAUSADA", centerX, height * 0.66f, messagePaint)
+        return bitmap
     }
 
     fun startLocalRecordingWhileStreaming(sessionId: Long): String? {
@@ -419,6 +523,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             return false
         }
         rtmpDisplay = display
+        activeScreenFormat = format
         return runCatching {
 
             if (recordLocally) {
@@ -436,6 +541,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             }
             _state.value = _state.value.copy(
                 isPreviewActive = false, isConnecting = true, isStreaming = false,
+                isLivePaused = false, isPauseSupported = true,
                 connectionMessage = "Capturando a tela do celular e conectando ao YouTube..."
             )
             display.startStream(rtmpUrl)
@@ -462,6 +568,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isStreaming = false,
             isRecordingLocal = false,
             isRecordingPaused = false,
+            isLivePaused = false,
+            isPauseSupported = false,
             currentBitrateBps = 0L,
             connectionMessage = "Transmissão encerrada"
         )
@@ -499,6 +607,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         _state.value = _state.value.copy(
             isConnecting = false,
             isStreaming = true,
+            isPauseSupported = rtmpDisplay != null && screenMediaProjection != null,
+            isLivePaused = false,
             connectionMessage = "Fluxo RTMP conectado ao YouTube"
         )
         onStreamConnected?.invoke()
@@ -511,6 +621,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isStreaming = false,
             isRecordingLocal = false,
             isRecordingPaused = false,
+            isLivePaused = false,
+            isPauseSupported = false,
             localRecordingPath = null,
             currentBitrateBps = 0L,
             connectionMessage = "Falha RTMP: $reason"
@@ -537,6 +649,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isStreaming = false,
             isRecordingLocal = false,
             isRecordingPaused = false,
+            isLivePaused = false,
+            isPauseSupported = false,
             localRecordingPath = null,
             currentBitrateBps = 0L,
             connectionMessage = "Desconectado do servidor RTMP"
@@ -556,6 +670,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isStreaming = false,
             isRecordingLocal = false,
             isRecordingPaused = false,
+            isLivePaused = false,
+            isPauseSupported = false,
             localRecordingPath = null,
             connectionMessage = "Erro de autenticação na chave de transmissão"
         )

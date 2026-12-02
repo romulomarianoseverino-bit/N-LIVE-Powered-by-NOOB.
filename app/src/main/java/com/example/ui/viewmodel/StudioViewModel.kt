@@ -409,6 +409,22 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (!savedPath.isNullOrBlank()) postFeedback("Gravação finalizada e salva em: Movies/recordings.")
         else postFeedback("Não havia uma gravação de tela ativa.")
     }
+    fun pauseLive() {
+        val paused = liveStreamEngine.pauseLive()
+        postFeedback(
+            if (paused) "Live mantida conectada. A tela de pausa está sendo exibida e o áudio foi silenciado."
+            else "Não foi possível pausar a transmissão neste momento."
+        )
+    }
+
+    fun resumeLive() {
+        val resumed = liveStreamEngine.resumeLive()
+        postFeedback(
+            if (resumed) "Captura do jogo e áudio retomados."
+            else "Não foi possível retomar a captura. A tela de pausa foi mantida."
+        )
+    }
+
     fun endActiveBroadcast() {
         viewModelScope.launch {
             chatPollingJob?.cancel()
