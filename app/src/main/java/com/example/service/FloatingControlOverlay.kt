@@ -173,7 +173,9 @@ class FloatingControlOverlay(
     private val micVolumeLabel = bodyText()
     private val musicVolumeLabel = bodyText()
     private val diagnosticsStatus = bodyText()
+    private val diagnosticsDetail = bodyText().apply { visibility = View.GONE }
     private val diagnosticsButton = panelActionButton()
+    private val diagnosticsShareButton = panelActionButton()
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -258,9 +260,14 @@ class FloatingControlOverlay(
         settingsPanel.addView(panelActionLabel("SUPERVISÃO TÉCNICA — ATIVA POR PADRÃO"))
         settingsPanel.addView(infoCard("Diagnóstico automático", "Monitora conexão, bitrate, memória do aplicativo e eventos da transmissão. Não grava áudio, vídeo ou mensagens do chat."))
         settingsPanel.addView(diagnosticsStatus)
-        diagnosticsButton.text = "Abrir diagnóstico e relatório"
+        settingsPanel.addView(diagnosticsDetail)
+        diagnosticsButton.text = "Ver detalhes do diagnóstico"
         settingsPanel.addView(diagnosticsButton)
+        diagnosticsShareButton.text = "Compartilhar relatório técnico"
+        diagnosticsShareButton.visibility = View.GONE
+        settingsPanel.addView(diagnosticsShareButton)
         diagnosticsButton.setOnClickListener { onShowDiagnostics() }
+        diagnosticsShareButton.setOnClickListener { onShareDiagnostics() }
         diagnosticsButton.setOnLongClickListener { onShareDiagnostics(); true }
         settingsPanel.addView(panelActionLabel("CONTAGEM DE ESPECTADORES"))
         settingsPanel.addView(infoCard("Não fornecida pelo serviço", "O indicador ficará como — enquanto o app não receber esse dado do YouTube."))
@@ -303,6 +310,14 @@ class FloatingControlOverlay(
 
     fun update() {
         if (attached) refresh()
+    }
+
+    fun showDiagnostics() {
+        showPage(Page.SETTINGS)
+        diagnosticsDetail.text = diagnosticsSummaryProvider()
+        diagnosticsDetail.visibility = View.VISIBLE
+        diagnosticsShareButton.visibility = View.VISIBLE
+        if (attached) root.post { keepWindowOnScreen() }
     }
 
     fun hide() {
