@@ -630,6 +630,15 @@ private fun SettingsAndSecuritySubView(
                 }
             }
         }
+        OutlinedButton(
+            onClick = { showImplementationReport = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("open_implementation_report_button")
+        ) {
+            Text("Relatório Técnico de Implementação")
+        }
+
         Spacer(Modifier.height(16.dp))
     }
 
