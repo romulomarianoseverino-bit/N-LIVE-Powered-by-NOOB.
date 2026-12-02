@@ -3,9 +3,17 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="livepulse_secure_tokens.xml" />
         <exclude domain="sharedpref" path="livepulse_pkce_state.xml" />
+        <exclude domain="database" path="livepulse_studio.db" />
+        <exclude domain="database" path="livepulse_studio.db-wal" />
+        <exclude domain="database" path="livepulse_studio.db-shm" />
+        <exclude domain="file" path="diagnostics/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="livepulse_secure_tokens.xml" />
         <exclude domain="sharedpref" path="livepulse_pkce_state.xml" />
+        <exclude domain="database" path="livepulse_studio.db" />
+        <exclude domain="database" path="livepulse_studio.db-wal" />
+        <exclude domain="database" path="livepulse_studio.db-shm" />
+        <exclude domain="file" path="diagnostics/" />
     </device-transfer>
 </data-extraction-rules>
