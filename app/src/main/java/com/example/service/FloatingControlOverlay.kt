@@ -21,7 +21,7 @@ import android.widget.TextView
 
 /**
  * Floating N LIVE controls:
- * - compact live status pill while streaming;
+ * - compact circular floating bubble while streaming;
  * - main controls panel;
  * - separate settings/status page.
  *
@@ -49,8 +49,7 @@ class FloatingControlOverlay(
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
-    private val barHeight = dp(58)
-    private val bubbleSize = dp(56)
+    private val bubbleSize = dp(64)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -58,15 +57,13 @@ class FloatingControlOverlay(
     }
 
     private val toolbar = LinearLayout(context).apply {
+        // The collapsed overlay is the bubble itself: a true circle, not a pill/bar.
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(9), dp(7), dp(8), dp(7))
-        background = rounded(0xF20D1118.toInt(), 32)
-        elevation = dp(9).toFloat()
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            barHeight
-        )
+        gravity = Gravity.CENTER
+        setPadding(0, 0, 0, 0)
+        background = null
+        elevation = 0f
+        layoutParams = LinearLayout.LayoutParams(bubbleSize, bubbleSize)
     }
 
     private val liveDot = TextView(context).apply {
@@ -211,11 +208,9 @@ class FloatingControlOverlay(
         profileBubble.addView(fallbackLabel)
         profileBubble.addView(logoView)
 
-        toolbar.addView(liveDot)
-        toolbar.addView(liveLabel)
-        toolbar.addView(viewersLabel)
-        toolbar.addView(elapsedLabel)
-        toolbar.addView(profileBubble)
+        // Keep the collapsed overlay strictly circular. Status and controls remain
+        // available after tapping the bubble, inside the expanded panel.
+        toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
 
         root.addView(toolbar)
         root.addView(panel)
