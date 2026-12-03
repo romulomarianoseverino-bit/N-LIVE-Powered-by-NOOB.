@@ -231,6 +231,7 @@ class FloatingControlOverlay(
         panel.addView(recordButton)
         panel.addView(localPauseButton)
         panel.addView(stopRecordingButton)
+        settingsButton.text = "🔧  Ferramentas"
         panel.addView(settingsButton)
         panel.addView(stopLiveButton)
 
