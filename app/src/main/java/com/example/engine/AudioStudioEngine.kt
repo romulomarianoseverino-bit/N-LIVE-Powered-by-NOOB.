@@ -107,23 +107,17 @@ class AudioStudioEngine(private val context: Context) {
 
     fun setManualMusicVolume(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
-        if (_state.value.mode != AudioControlMode.MANUAL) {
-            // User can assume manual control at any moment by touching the fader.
-            assistedDuckApproved = false
-            _state.value = _state.value.copy(
-                mode = AudioControlMode.MANUAL,
-                musicTargetGain = clamped,
-                effectiveMusicGain = clamped,
-                assistedRecommendation = "Controle manual assumido pelo operador"
-            )
-        } else {
-            _state.value = _state.value.copy(
-                musicTargetGain = clamped,
-                effectiveMusicGain = clamped
-            )
+        // The volume fader changes only the music level. It must not silently
+        // switch the selected control mode to MANUAL, because that would disable
+        // automatic/assisted ducking while the operator is speaking.
+        _state.value = _state.value.copy(
+            musicTargetGain = clamped,
+            effectiveMusicGain = if (_state.value.mode == AudioControlMode.MANUAL) clamped else _state.value.effectiveMusicGain
+        )
+        if (_state.value.mode == AudioControlMode.MANUAL) {
+            smoothedMusicGain = clamped
+            applyPlayerVolume(clamped)
         }
-        if (_state.value.mode == AudioControlMode.MANUAL) smoothedMusicGain = clamped
-        applyPlayerVolume(clamped)
     }
 
     /** Marks app-generated speech (for example chat TTS) so the studio music ducks too. */
