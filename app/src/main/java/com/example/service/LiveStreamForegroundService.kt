@@ -117,7 +117,11 @@ class LiveStreamForegroundService : Service() {
     }
 
     private fun showFloatingControlsIfAllowed() {
-        if (!Settings.canDrawOverlays(this)) return
+        if (!Settings.canDrawOverlays(this)) {
+            Log.w(TAG, "Floating controls skipped: SYSTEM_ALERT_WINDOW permission is not granted")
+            StartupFailureRecorder.stage("floating_overlay_skipped_no_overlay_permission")
+            return
+        }
         val engine = (application as? LivePulseApplication)?.liveStreamEngine ?: return
         if (floatingControls == null) {
             floatingControls = FloatingControlOverlay(
@@ -163,8 +167,18 @@ class LiveStreamForegroundService : Service() {
                 }
             )
         }
-        runCatching { floatingControls?.show() }
-            .onFailure { Log.e(TAG, "Unable to show floating controls", it) }
+        runCatching {
+            floatingControls?.show()
+            StartupFailureRecorder.stage("floating_overlay_attached")
+            Log.i(TAG, "Floating controls attached to WindowManager")
+        }.onFailure {
+            StartupFailureRecorder.recordException(
+                "FLOATING_OVERLAY_ATTACH_FAILED",
+                "Falha ao anexar os controles flutuantes à tela",
+                it
+            )
+            Log.e(TAG, "Unable to show floating controls", it)
+        }
     }
 
     private fun shareDiagnosticsReport() {
