@@ -298,6 +298,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     thumbnailUri = thumbnailUri
                 )
                 if (created.lifecycleState == StreamLifecycleState.ERROR.name) {
+                    StartupFailureRecorder.finish("broadcast_session_creation_failed")
                     _activeSession.value = created
                     postFeedback("O YouTube não conseguiu preparar a transmissão. Nenhuma live foi iniciada; consulte os registros de diagnóstico.")
                     return@launch
@@ -359,6 +360,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     repo.updateSession(liveLocal)
                     _activeSession.value = liveLocal
                     postFeedback("Sessão local ${format.shortLabel} ativa (conecte OAuth YouTube nas Configurações para transmitir ao vivo).")
+                    StartupFailureRecorder.finish("local_studio_session_started")
                 }
             } catch (error: Exception) {
                 StartupFailureRecorder.recordException("VIEWMODEL_BROADCAST_EXCEPTION", "Falha no fluxo de início da live", error)
