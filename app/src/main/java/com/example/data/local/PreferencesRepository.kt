@@ -182,7 +182,7 @@ class PreferencesRepository(private val context: Context) {
                 }.getOrDefault(AudioControlMode.AUTOMATIC),
                 micVolume = prefs[Keys.MIC_VOLUME] ?: 0.9f,
                 musicVolume = prefs[Keys.MUSIC_VOLUME] ?: 0.65f,
-                duckingFloor = prefs[Keys.DUCKING_FLOOR] ?: 0.25f,
+                duckingFloor = prefs[Keys.DUCKING_FLOOR] ?: 0f,
                 vadSensitivity = prefs[Keys.VAD_SENSITIVITY] ?: 0.55f,
                 aiExecutionMode = runCatching {
                     AiExecutionMode.valueOf(prefs[Keys.AI_MODE] ?: AiExecutionMode.ADAPTIVE_LOCAL.name)
