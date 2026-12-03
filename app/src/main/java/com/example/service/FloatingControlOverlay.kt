@@ -240,13 +240,22 @@ class FloatingControlOverlay(
             addView(settingsTitle, LinearLayout.LayoutParams(0, dp(38), 1f))
             addView(closeSettingsButton)
         }
+        settingsTitle.text = "Ferramentas"
         settingsPanel.addView(settingsHeader)
-        settingsPanel.addView(panelActionLabel("FONTE DE VÍDEO"))
-        settingsPanel.addView(infoCard("Captura de tela do Android", "A transmissão da tela continua sendo o modo principal."))
-        settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
-        settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto o vídeo enviado é ocultado e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
-        settingsPanel.addView(panelActionLabel("CONTROLES DE ÁUDIO"))
-        settingsPanel.addView(volumeStepper("MICROFONE", micVolumeLabel, { delta ->
+        val toolsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(14))
+        }
+        toolsRow.addView(toolTile("▣", "Captura de tela", true) {
+            settingsStatus.text = "Captura de tela do Android é a fonte principal da transmissão."
+            settingsStatus.visibility = View.VISIBLE
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        toolsRow.addView(toolTile("◉", "Câmera Facial", false, null), LinearLayout.LayoutParams(0, -2, 1f))
+        toolsRow.addView(toolTile("✎", "Escova", false, null), LinearLayout.LayoutParams(0, -2, 1f))
+        settingsPanel.addView(toolsRow)
+        settingsPanel.addView(panelActionLabel("CONFIGURAÇÕES DE CONTROLES"))
+        settingsPanel.addView(volumeStepper("DEFINIÇÕES DE ÁUDIO · MICROFONE", micVolumeLabel, { delta ->
             val current = audioVolumeProvider().first
             onMicVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
@@ -256,9 +265,20 @@ class FloatingControlOverlay(
             onMusicVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
         }))
-        settingsPanel.addView(bodyText().apply {
-            text = "Use − e + para ajustar o volume em passos de 5%. Microfone e música: até 100%."
+        settingsPanel.addView(infoCard("Público", "✓ Configuração visual preservada; o controle de privacidade ainda não possui integração nesta sobreposição."))
+        settingsPanel.addView(infoCard("Comentários", "✓ Configuração visual preservada; o controle de comentários ainda não possui integração nesta sobreposição."))
+        settingsPanel.addView(actionText("Compartilhar minha Live", 14f).apply {
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = rounded(0xFFFF7A18.toInt(), 14)
+            setPadding(dp(12), dp(14), dp(12), dp(14))
+            alpha = 0.55f
+            isEnabled = false
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
         })
+        settingsPanel.addView(settingsStatus.apply { visibility = View.GONE })
+        settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
+        settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto o vídeo enviado é ocultado e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
         settingsPanel.addView(panelActionLabel("SUPERVISÃO TÉCNICA — ATIVA POR PADRÃO"))
         settingsPanel.addView(infoCard("Diagnóstico automático", "Monitora conexão, bitrate, memória do aplicativo e eventos da transmissão. Não grava áudio, vídeo ou mensagens do chat."))
         settingsPanel.addView(diagnosticsStatus)
@@ -508,6 +528,33 @@ class FloatingControlOverlay(
         layoutParams = LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6)
         }
+    }
+
+    private fun toolTile(icon: String, label: String, enabled: Boolean, onClick: (() -> Unit)?) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        isEnabled = enabled
+        alpha = if (enabled) 1f else 0.48f
+        val glyph = TextView(context).apply {
+            text = icon
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(if (enabled) 0xFFFF7A18.toInt() else 0xFF777D87.toInt())
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFFF0F1F4.toInt())
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(54))
+        }
+        addView(glyph)
+        addView(TextView(context).apply {
+            text = label
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF343943.toInt())
+            setPadding(0, dp(6), 0, 0)
+        })
+        if (enabled && onClick != null) setOnClickListener { onClick() }
     }
 
     private fun volumeStepper(label: String, valueView: TextView, onChange: (Float) -> Unit) = LinearLayout(context).apply {
