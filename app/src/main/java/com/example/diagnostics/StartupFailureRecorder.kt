@@ -81,10 +81,13 @@ object StartupFailureRecorder {
     }
 
     fun recordException(kind: String, context: String, error: Throwable) {
-        val stack = StringWriter().also { writer ->
+        val rawStack = StringWriter().also { writer ->
             error.printStackTrace(PrintWriter(writer))
         }.toString()
-        append(kind, "$context\n$stack")
+        val safeStack = rawStack
+            .replace(Regex("(?i)rtmps?://[^\\s]+"), "[RTMP_URL_REDACTED]")
+            .replace(Regex("(?i)(access_token|refresh_token|id_token|client_secret|stream_key|key)=([^&\\s]+)"), "$1=[REDACTED]")
+        append(kind, "$context\n$safeStack")
     }
 
     fun reportText(context: Context): String {
