@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.example.LivePulseApplication
 import com.example.diagnostics.StartupFailureRecorder
@@ -163,6 +164,7 @@ class LiveStreamForegroundService : Service() {
                 diagnosticsSummaryProvider = { diagnostics.summary() },
                 onShowDiagnostics = { floatingControls?.showDiagnostics() },
                 onShareDiagnostics = { shareDiagnosticsReport() },
+                onShareLive = { shareLiveLink() },
                 onMusicVolumeChange = { value ->
                     (application as LivePulseApplication).audioEngine.setManualMusicVolume(value)
                 }
@@ -179,6 +181,27 @@ class LiveStreamForegroundService : Service() {
                 it
             )
             Log.e(TAG, "Unable to show floating controls", it)
+        }
+    }
+
+    private fun shareLiveLink() {
+        val app = application as? LivePulseApplication
+        val channelId = app?.repository?.accountState?.value?.channelId
+        if (channelId.isNullOrBlank()) {
+            Toast.makeText(this, "Conecte o canal do YouTube para compartilhar a live.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val liveUrl = "https://www.youtube.com/channel/$channelId/live"
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Minha transmissão N LIVE")
+            putExtra(Intent.EXTRA_TEXT, liveUrl)
+        }
+        runCatching {
+            startActivity(Intent.createChooser(sendIntent, "Compartilhar minha Live").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            Log.e(TAG, "Unable to share live link", it)
+            Toast.makeText(this, "Não foi possível abrir o compartilhamento.", Toast.LENGTH_LONG).show()
         }
     }
 
