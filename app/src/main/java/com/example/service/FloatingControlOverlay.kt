@@ -259,7 +259,7 @@ class FloatingControlOverlay(
         settingsPanel.addView(panelActionLabel("CONFIGURAÇÕES DE CONTROLES"))
         settingsPanel.addView(volumeStepper("DEFINIÇÕES DE ÁUDIO · MICROFONE", micVolumeLabel, { delta ->
             val current = audioVolumeProvider().first
-            onMicVolumeChange((current + delta).coerceIn(0f, 1f))
+            onMicVolumeChange((current + delta).coerceIn(0f, 1.2f))
             refresh()
         }))
         settingsPanel.addView(volumeStepper("MÚSICA DO CANAL", musicVolumeLabel, { delta ->
