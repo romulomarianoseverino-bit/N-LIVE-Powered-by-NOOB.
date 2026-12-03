@@ -68,7 +68,7 @@ class FloatingControlOverlay(
         setPadding(0, 0, 0, 0)
         background = null
         elevation = 0f
-        layoutParams = LinearLayout.LayoutParams(bubbleSize, bubbleSize)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, bubbleSize)
     }
 
     private val liveDot = TextView(context).apply {
