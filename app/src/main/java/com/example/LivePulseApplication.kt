@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import com.example.diagnostics.StartupFailureRecorder
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.SecureTokenStore
 import com.example.data.local.StudioDatabase
@@ -46,6 +47,7 @@ class LivePulseApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        StartupFailureRecorder.initialize(this)
         LiveStreamForegroundService.ensureChannels(this)
 
         database = StudioDatabase.getInstance(this)
