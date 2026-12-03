@@ -122,6 +122,7 @@ class AudioStudioEngine(private val context: Context) {
                 effectiveMusicGain = clamped
             )
         }
+        if (_state.value.mode == AudioControlMode.MANUAL) smoothedMusicGain = clamped
         applyPlayerVolume(clamped)
     }
 
