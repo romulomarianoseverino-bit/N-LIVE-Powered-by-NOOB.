@@ -26,7 +26,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.combine
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class LiveStreamForegroundService : Service() {
