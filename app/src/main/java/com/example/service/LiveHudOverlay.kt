@@ -95,7 +95,8 @@ class LiveHudOverlay(context: Context) {
         attached = true
     }
 
-    fun update(viewers: Int?, messages: List<ChatMessageEntity>) {
+    fun update(viewers: Int?, messages: List<ChatMessageEntity>, isLive: Boolean) {
+        root.visibility = if (isLive) View.VISIBLE else View.GONE
         viewerText.text = "◉ " + (viewers?.toString() ?: "—")
         chatContainer.removeAllViews()
         val recent = messages.take(3).asReversed()
