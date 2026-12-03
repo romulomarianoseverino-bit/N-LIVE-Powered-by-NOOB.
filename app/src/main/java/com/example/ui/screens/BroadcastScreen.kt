@@ -393,9 +393,17 @@ fun BroadcastScreen(
                     } else if (!isLive) {
                         Button(
                             onClick = {
-                                pendingScreenRecording = false
-                                val projectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                                screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
+                                if (!hasOverlayPermission) {
+                                    val permissionIntent = Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                    overlayPermissionLauncher.launch(permissionIntent)
+                                } else {
+                                    pendingScreenRecording = false
+                                    val projectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                    screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
+                                }
                             },
                             enabled = !transportState.isRecordingLocal,
                             colors = ButtonDefaults.buttonColors(containerColor = BroadcastCrimson),
@@ -407,8 +415,15 @@ fun BroadcastScreen(
                         }
                         OutlinedButton(
                             onClick = {
-                                if (transportState.isRecordingLocal) viewModel.stopScreenRecording()
-                                else {
+                                if (transportState.isRecordingLocal) {
+                                    viewModel.stopScreenRecording()
+                                } else if (!hasOverlayPermission) {
+                                    val permissionIntent = Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                    overlayPermissionLauncher.launch(permissionIntent)
+                                } else {
                                     pendingScreenRecording = true
                                     val projectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                                     screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
