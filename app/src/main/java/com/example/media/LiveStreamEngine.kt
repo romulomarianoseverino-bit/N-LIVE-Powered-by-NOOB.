@@ -61,7 +61,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     var onMicrophoneLevel: ((Float) -> Unit)? = null
 
     fun updateAudioMix(microphoneGain: Float) {
-        configuredMicrophoneGain = microphoneGain.coerceIn(0f, 1f)
+        configuredMicrophoneGain = microphoneGain.coerceIn(0f, 1.2f)
         screenMixAudioSource?.let { source ->
             runCatching {
                 val paused = _state.value.isLivePaused
