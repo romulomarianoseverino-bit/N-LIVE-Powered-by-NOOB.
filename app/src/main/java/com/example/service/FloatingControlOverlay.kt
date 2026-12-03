@@ -1,6 +1,7 @@
 package com.example.service
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -18,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 /**
  * Floating N LIVE controls:
@@ -46,7 +48,8 @@ class FloatingControlOverlay(
     private val onMusicVolumeChange: (Float) -> Unit,
     private val diagnosticsSummaryProvider: () -> String,
     private val onShowDiagnostics: () -> Unit,
-    private val onShareDiagnostics: () -> Unit
+    private val onShareDiagnostics: () -> Unit,
+    private val onShareLive: () -> Unit
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -190,6 +193,7 @@ class FloatingControlOverlay(
     private val stopLiveButton = panelActionButton()
     private val settingsLivePauseButton = panelActionButton()
     private val settingsStopLiveButton = panelActionButton()
+    private val shareLiveButton = panelActionButton()
     private val statusText = bodyText()
     private val settingsStatus = bodyText()
     private val micVolumeLabel = bodyText()
@@ -293,6 +297,9 @@ class FloatingControlOverlay(
         settingsStopLiveButton.setOnClickListener { onStopLive() }
         settingsPanel.addView(settingsLivePauseButton)
         settingsPanel.addView(settingsStopLiveButton)
+        shareLiveButton.text = "Compartilhar minha Live"
+        shareLiveButton.setOnClickListener { onShareLive() }
+        settingsPanel.addView(shareLiveButton)
         settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
         settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto o vídeo enviado é ocultado e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
         settingsPanel.addView(panelActionLabel("DIAGNÓSTICO TÉCNICO — FERRAMENTA TEMPORÁRIA"))
@@ -313,8 +320,6 @@ class FloatingControlOverlay(
         profileBubble.setOnClickListener { showPage(if (page == Page.MAIN) Page.CLOSED else Page.MAIN) }
         toolbar.setOnClickListener { showPage(if (page == Page.MAIN) Page.CLOSED else Page.MAIN) }
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
-        diagnosticsButton.setOnLongClickListener { onShareDiagnostics(); true }
-
         recordButton.setOnClickListener {
             onStartRecording()
             refresh()
@@ -371,7 +376,7 @@ class FloatingControlOverlay(
 
     private fun showPage(next: Page) {
         page = next
-        panel.visibility = View.GONE
+        panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
         settingsPanel.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
         toolbar.removeAllViews()
         if (page == Page.MAIN) {
@@ -439,6 +444,8 @@ class FloatingControlOverlay(
         settingsStopLiveButton.text = if (connecting && !streaming) "Cancelar conexão" else "Encerrar transmissão"
         settingsStopLiveButton.isEnabled = streaming || connecting
         settingsStopLiveButton.alpha = if (settingsStopLiveButton.isEnabled) 1f else 0.5f
+        shareLiveButton.isEnabled = true
+        shareLiveButton.alpha = 1f
 
         val currentStatus = when {
             connecting && !streaming -> "Conectando ao YouTube. Você pode cancelar esta tentativa."
