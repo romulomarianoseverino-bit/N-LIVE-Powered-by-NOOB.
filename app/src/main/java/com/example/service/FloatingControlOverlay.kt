@@ -282,8 +282,8 @@ class FloatingControlOverlay(
         settingsPanel.addView(settingsStatus.apply { visibility = View.GONE })
         settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
         settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto o vídeo enviado é ocultado e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
-        settingsPanel.addView(panelActionLabel("SUPERVISÃO TÉCNICA — ATIVA POR PADRÃO"))
-        settingsPanel.addView(infoCard("Diagnóstico automático", "Monitora conexão, bitrate, memória do aplicativo e eventos da transmissão. Não grava áudio, vídeo ou mensagens do chat."))
+        settingsPanel.addView(panelActionLabel("DIAGNÓSTICO TÉCNICO — FERRAMENTA TEMPORÁRIA"))
+        settingsPanel.addView(infoCard("Supervisão provisória", "Ferramenta temporária para investigar falhas durante os testes. Não faz parte dos recursos permanentes da versão final do N LIVE."))
         settingsPanel.addView(diagnosticsStatus)
         settingsPanel.addView(diagnosticsDetail)
         diagnosticsButton.text = "Ver detalhes do diagnóstico"
