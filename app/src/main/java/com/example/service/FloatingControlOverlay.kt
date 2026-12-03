@@ -18,6 +18,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
@@ -53,7 +54,7 @@ class FloatingControlOverlay(
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
-    private val bubbleSize = dp(64)
+    private val bubbleSize = dp(72)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -110,7 +111,7 @@ class FloatingControlOverlay(
     }
 
     private val profileBubble = FrameLayout(context).apply {
-        // The floating control is a 56dp circle with a real gradient ring.
+        // The floating control is a 72dp circle with a real gradient ring.
         // Padding keeps the logo/fallback content inside the ring instead of covering it.
         setPadding(dp(3), dp(3), dp(3), dp(3))
         background = GradientDrawable(
@@ -173,7 +174,15 @@ class FloatingControlOverlay(
     private val quickStopButton = quickCircleButton("■", "Encerrar transmissão")
 
     private val panel = createPanel()
-    private val settingsPanel = createPanel().apply { visibility = View.GONE }
+    private val settingsPanel = createPanel().apply { visibility = View.VISIBLE }
+    private val settingsScroll = ScrollView(context).apply {
+        isFillViewport = false
+        clipToPadding = false
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        layoutParams = LinearLayout.LayoutParams(-1, (context.resources.displayMetrics.heightPixels - dp(190)).coerceAtLeast(dp(260)))
+        addView(settingsPanel)
+        visibility = View.GONE
+    }
     private val panelTitle = titleText("Controles da Live")
     private val settingsTitle = titleText("Configurações")
     private val closeButton = actionText("×", 27f).apply {
@@ -245,7 +254,7 @@ class FloatingControlOverlay(
 
         root.addView(toolbar)
         root.addView(panel)
-        root.addView(settingsPanel)
+        root.addView(settingsScroll)
 
         val mainHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -377,13 +386,13 @@ class FloatingControlOverlay(
     private fun showPage(next: Page) {
         page = next
         panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
-        settingsPanel.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
+        settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
         toolbar.removeAllViews()
         if (page == Page.MAIN) {
-            toolbar.addView(quickPauseButton, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(8) })
+            toolbar.addView(quickPauseButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(6) })
             toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
-            toolbar.addView(quickToolsButton, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(8) })
-            toolbar.addView(quickStopButton, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(8) })
+            toolbar.addView(quickToolsButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
+            toolbar.addView(quickStopButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
         } else {
             toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
         }
@@ -527,7 +536,7 @@ class FloatingControlOverlay(
         background = rounded(0xFFFAFAFC.toInt(), 20)
         elevation = dp(12).toFloat()
         layoutParams = LinearLayout.LayoutParams(
-            (context.resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(250)),
+            minOf((context.resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(240)), dp(380)),
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(9) }
     }
