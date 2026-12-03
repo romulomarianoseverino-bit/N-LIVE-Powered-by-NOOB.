@@ -20,7 +20,14 @@ import com.example.MainActivity
 import com.example.media.LiveStreamEngine
 import com.example.R
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.combine
+import kotlinx.coroutines.launch
 
 class LiveStreamForegroundService : Service() {
 
@@ -113,6 +120,9 @@ class LiveStreamForegroundService : Service() {
     }
 
     private var floatingControls: FloatingControlOverlay? = null
+    private var liveHudOverlay: LiveHudOverlay? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var hudUpdatesJob: Job? = null
     private val diagnostics: LiveDiagnosticsMonitor by lazy {
         LiveDiagnosticsMonitor(this, (application as LivePulseApplication).liveStreamEngine)
     }
@@ -123,7 +133,9 @@ class LiveStreamForegroundService : Service() {
             StartupFailureRecorder.stage("floating_overlay_skipped_no_overlay_permission")
             return
         }
-        val engine = (application as? LivePulseApplication)?.liveStreamEngine ?: return
+        val app = application as? LivePulseApplication ?: return
+        val engine = app.liveStreamEngine
+        startLiveHudUpdates(app)
         if (floatingControls == null) {
             floatingControls = FloatingControlOverlay(
                 context = this,
@@ -184,6 +196,35 @@ class LiveStreamForegroundService : Service() {
         }
     }
 
+    private fun startLiveHudUpdates(app: LivePulseApplication) {
+        if (liveHudOverlay == null) {
+            liveHudOverlay = LiveHudOverlay(this)
+            runCatching { liveHudOverlay?.show() }
+                .onFailure { Log.w(TAG, "Unable to attach read-only live HUD", it); liveHudOverlay = null }
+        }
+        if (hudUpdatesJob?.isActive == true) return
+        hudUpdatesJob = serviceScope.launch {
+            combine(
+                app.repository.sessionsFlow,
+                app.repository.approvedMessagesFlow,
+                app.repository.liveConcurrentViewers
+            ) { sessions, messages, viewers ->
+                val liveSession = sessions.firstOrNull { it.lifecycleState == "LIVE" }
+                val sessionId = liveSession?.id
+                val recentMessages = if (sessionId == null) emptyList()
+                    else messages.asSequence()
+                        .filter { it.sessionId == sessionId }
+                        .sortedByDescending { it.receivedAtMs }
+                        .take(3)
+                        .toList()
+                Triple(if (liveSession != null) viewers else null, recentMessages, liveSession != null)
+            }.collect { (viewers, messages, isLive) ->
+                if (isLive) liveHudOverlay?.update(viewers, messages)
+                else liveHudOverlay?.update(null, emptyList())
+            }
+        }
+    }
+
     private fun shareLiveLink() {
         val app = application as? LivePulseApplication
         val channelId = app?.repository?.accountState?.value?.channelId
@@ -217,6 +258,10 @@ class LiveStreamForegroundService : Service() {
     }
 
     private fun hideFloatingControls() {
+        hudUpdatesJob?.cancel()
+        hudUpdatesJob = null
+        liveHudOverlay?.hide()
+        liveHudOverlay = null
         floatingControls?.hide()
         floatingControls = null
     }
@@ -231,6 +276,7 @@ class LiveStreamForegroundService : Service() {
     override fun onDestroy() {
         runCatching { diagnostics.stop() }
         hideFloatingControls()
+        serviceScope.cancel()
         Log.w(TAG, "Foreground service destroyed")
         super.onDestroy()
     }
