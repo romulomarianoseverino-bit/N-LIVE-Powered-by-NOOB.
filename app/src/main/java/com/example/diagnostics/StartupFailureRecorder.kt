@@ -54,12 +54,18 @@ object StartupFailureRecorder {
         val file = traceFile()
         runCatching {
             file.parentFile?.mkdirs()
-            file.writeText(
-                "N LIVE — DIAGNÓSTICO DE INICIALIZAÇÃO\n" +
-                    "Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}\n" +
-                    "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n",
-                Charsets.UTF_8
-            )
+            val existing = file.takeIf { it.exists() }?.readText(Charsets.UTF_8).orEmpty()
+            val lastBegin = existing.lastIndexOf("OPERATION_BEGIN")
+            val lastFinish = existing.lastIndexOf("OPERATION_FINISH")
+            // Preserve an interrupted attempt so the next launch cannot erase the evidence.
+            if (lastBegin < 0 || lastBegin <= lastFinish) {
+                file.writeText(
+                    "N LIVE — DIAGNÓSTICO DE INICIALIZAÇÃO\n" +
+                        "Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}\n" +
+                        "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n",
+                    Charsets.UTF_8
+                )
+            }
         }
         append("OPERATION_BEGIN", operation)
     }
