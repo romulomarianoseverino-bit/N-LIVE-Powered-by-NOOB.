@@ -31,6 +31,7 @@ import com.example.engine.AudioEngineState
 import com.example.engine.GeneratedMetadataSuggestion
 import com.example.media.ClipExportState
 import com.example.media.LiveStreamEngine
+import com.example.diagnostics.StartupFailureRecorder
 import com.example.media.LiveStreamTransportState
 import com.example.service.LiveStreamForegroundService
 import kotlinx.coroutines.Job
@@ -282,6 +283,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
+        StartupFailureRecorder.beginIfInactive("broadcast_start")
+        StartupFailureRecorder.stage("viewmodel_broadcast_start_requested")
         startRequestInProgress = true
         viewModelScope.launch {
             try {
@@ -305,7 +308,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 repo.updateSession(preparingSession)
 
                 Log.i(DIAGNOSTIC_TAG, "Preparing live service sessionId=${created.id} format=${format.shortLabel} hasIngestUrl=${!created.ingestUrl.isNullOrBlank()}")
+                StartupFailureRecorder.stage("broadcast_session_created")
                 val foregroundReady = LiveStreamForegroundService.start(app, created.title, format.shortLabel, screenCapture = true).await()
+                StartupFailureRecorder.stage("broadcast_foreground_service_result=$foregroundReady")
                 check(foregroundReady) { "O Android não permitiu iniciar o serviço de captura de tela em primeiro plano." }
 
                 val prefs = preferences.value
@@ -356,6 +361,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     postFeedback("Sessão local ${format.shortLabel} ativa (conecte OAuth YouTube nas Configurações para transmitir ao vivo).")
                 }
             } catch (error: Exception) {
+                StartupFailureRecorder.recordException("VIEWMODEL_BROADCAST_EXCEPTION", "Falha no fluxo de início da live", error)
+                StartupFailureRecorder.finish("broadcast_start_failed")
                 audioEngine.setLiveCaptureActive(false)
                 val current = _activeSession.value
                 if (current?.lifecycleState == StreamLifecycleState.PREPARING.name) {
@@ -381,11 +388,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             postFeedback("Encerre a transmissão ou gravação atual antes de iniciar outra captura.")
             return
         }
+        StartupFailureRecorder.beginIfInactive("screen_recording")
+        StartupFailureRecorder.stage("viewmodel_screen_recording_requested")
         startRequestInProgress = true
         viewModelScope.launch {
             try {
                 val format = _selectedFormat.value
                 val foregroundReady = LiveStreamForegroundService.start(app, "Gravação de tela do N LIVE", format.shortLabel, screenCapture = true).await()
+                StartupFailureRecorder.stage("recording_foreground_service_result=$foregroundReady")
                 check(foregroundReady) { "O Android não permitiu iniciar o serviço de gravação em primeiro plano." }
                 audioEngine.setLiveCaptureActive(true)
                 liveStreamEngine.updateAudioMix(preferences.value.micVolume)
@@ -393,6 +403,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 check(!recordingPath.isNullOrBlank()) { liveStreamEngine.state.value.connectionMessage }
                 postFeedback("Gravação iniciada. O vídeo será salvo na pasta de gravações do N LIVE.")
             } catch (error: Exception) {
+                StartupFailureRecorder.recordException("VIEWMODEL_SCREEN_RECORDING_EXCEPTION", "Falha no fluxo de início da gravação", error)
+                StartupFailureRecorder.finish("screen_recording_failed")
                 audioEngine.setLiveCaptureActive(false)
                 LiveStreamForegroundService.stop(app)
                 postFeedback("Não foi possível iniciar a gravação: ${error.localizedMessage ?: "erro inesperado"}.")
