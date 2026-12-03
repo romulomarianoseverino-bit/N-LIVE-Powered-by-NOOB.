@@ -82,6 +82,9 @@ class StudioRepository(
     val preferencesFlow: Flow<StudioPreferences> = prefsRepo.preferencesFlow
     val quotaFlow: Flow<QuotaUsageState> = prefsRepo.quotaUsageFlow
 
+    private val _liveConcurrentViewers = MutableStateFlow<Int?>(null)
+    val liveConcurrentViewers: StateFlow<Int?> = _liveConcurrentViewers.asStateFlow()
+
     private val _accountState = MutableStateFlow(YouTubeAccountState())
     val accountState: StateFlow<YouTubeAccountState> = _accountState.asStateFlow()
 
@@ -399,12 +402,17 @@ class StudioRepository(
     }
 
     suspend fun fetchLiveConcurrentViewers(session: BroadcastSessionEntity): Int? {
-        val videoId = session.youtubeBroadcastId ?: return null
+        val videoId = session.youtubeBroadcastId
+        if (videoId.isNullOrBlank()) {
+            _liveConcurrentViewers.value = null
+            return null
+        }
         val prefs = prefsRepo.preferencesFlow.first()
         val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: return null
         val resp = apiService.getVideoDetails("Bearer $token", videoId = videoId)
         prefsRepo.recordQuotaUsage(1)
-        val viewers = resp.body()?.items?.firstOrNull()?.liveStreamingDetails?.concurrentViewers?.toIntOrNull()
+        val viewers = if (resp.isSuccessful) resp.body()?.items?.firstOrNull()?.liveStreamingDetails?.concurrentViewers?.toIntOrNull() else null
+        _liveConcurrentViewers.value = viewers
         if (viewers != null) {
             val peak = maxOf(session.concurrentViewersPeak ?: 0, viewers)
             persistSession(session.copy(concurrentViewersPeak = peak))
