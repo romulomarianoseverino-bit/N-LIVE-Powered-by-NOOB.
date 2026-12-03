@@ -424,14 +424,18 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     private fun setScreenAudioPaused(stream: GenericStream, paused: Boolean) {
-        when (val source = stream.audioSource) {
-            is MixAudioSource -> {
-                source.microphoneVolume = if (paused) 0f else configuredMicrophoneGain
-                source.internalVolume = if (paused) 0f else 1f
-            }
-            is MicrophoneSource -> {
-                source.microphoneVolume = if (paused) 0f else configuredMicrophoneGain
-            }
+        // The screen stream uses our microphone-aware source; do not inspect it
+        // through GenericStream.audioSource, whose declared type is only AudioSource.
+        val mixedSource = screenMixAudioSource
+        if (mixedSource != null) {
+            mixedSource.microphoneVolume = if (paused) 0f else configuredMicrophoneGain
+            mixedSource.internalVolume = if (paused) 0f else 1f
+            return
+        }
+
+        // Keep compatibility with a microphone-only stream if one is attached.
+        (stream.audioSource as? MicrophoneSource)?.let { source ->
+            source.microphoneVolume = if (paused) 0f else configuredMicrophoneGain
         }
     }
 

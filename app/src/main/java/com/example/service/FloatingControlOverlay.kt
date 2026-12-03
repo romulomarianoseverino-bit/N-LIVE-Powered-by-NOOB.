@@ -266,8 +266,8 @@ class FloatingControlOverlay(
             onMusicVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
         }))
-        settingsPanel.addView(infoCard("Público", "✓ Configuração visual preservada; o controle de privacidade ainda não possui integração nesta sobreposição."))
-        settingsPanel.addView(infoCard("Comentários", "✓ Configuração visual preservada; o controle de comentários ainda não possui integração nesta sobreposição."))
+        settingsPanel.addView(infoCard("Público", "Controle ainda não integrado ao YouTube; esta tela não altera a privacidade da transmissão."))
+        settingsPanel.addView(infoCard("Comentários", "Controle ainda não integrado ao YouTube; esta tela não altera a configuração do chat."))
         settingsPanel.addView(actionText("Compartilhar minha Live", 14f).apply {
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -275,6 +275,7 @@ class FloatingControlOverlay(
             setPadding(dp(12), dp(14), dp(12), dp(14))
             alpha = 0.55f
             isEnabled = false
+            contentDescription = "Compartilhamento da live ainda indisponível nesta sobreposição"
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
         })
         settingsPanel.addView(settingsStatus.apply { visibility = View.GONE })
