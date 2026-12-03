@@ -51,6 +51,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     private var screenProjectionCallback: MediaProjection.Callback? = null
     private var screenMixAudioSource: MixAudioSource? = null
     @Volatile private var configuredMicrophoneGain = 0.9f
+    private val liveAudioLimiter = PcmPeakLimiter(ceiling = 0.92f)
     private var attachedView: OpenGlView? = null
 
     private val _state = MutableStateFlow(LiveStreamTransportState())
@@ -265,7 +266,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                                 index += 2
                             }
                             if (sampleCount > 0) onMicrophoneLevel?.invoke((sqrt(sumSquares / sampleCount) / 32768.0).toFloat())
-                            return pcmBuffer
+                            return liveAudioLimiter.process(pcmBuffer)
                         }
                     })
                 }
