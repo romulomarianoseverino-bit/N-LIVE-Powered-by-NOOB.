@@ -54,7 +54,7 @@ class FloatingControlOverlay(
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
-    private val bubbleSize = dp(72)
+    private val bubbleSize = dp(56)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -111,7 +111,7 @@ class FloatingControlOverlay(
     }
 
     private val profileBubble = FrameLayout(context).apply {
-        // The floating control is a 72dp circle with a real gradient ring.
+        // The floating control is a 56dp circle with a real gradient ring.
         // Padding keeps the logo/fallback content inside the ring instead of covering it.
         setPadding(dp(3), dp(3), dp(3), dp(3))
         background = GradientDrawable(
