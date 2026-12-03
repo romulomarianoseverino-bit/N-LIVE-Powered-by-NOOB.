@@ -58,7 +58,7 @@ class FloatingControlOverlay(
     }
 
     private val toolbar = LinearLayout(context).apply {
-        // The collapsed overlay is the bubble itself: a true circle, not a pill/bar.
+        // Closed: avatar only. Expanded: actionable circular controls around the avatar.
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         setPadding(0, 0, 0, 0)
@@ -152,6 +152,23 @@ class FloatingControlOverlay(
         layoutParams = FrameLayout.LayoutParams(-1, -1)
     }
 
+    private val timerLabel = TextView(context).apply {
+        text = "00:00"
+        setTextColor(Color.WHITE)
+        textSize = 9f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setPadding(dp(5), dp(1), dp(5), dp(1))
+        background = rounded(0xCC171A20.toInt(), 8)
+        layoutParams = FrameLayout.LayoutParams(-2, dp(15), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(5)
+        }
+    }
+
+    private val quickPauseButton = quickCircleButton("Ⅱ", "Pausar ou retomar transmissão")
+    private val quickToolsButton = quickCircleButton("🔧", "Abrir ferramentas e configurações")
+    private val quickStopButton = quickCircleButton("■", "Encerrar transmissão")
+
     private val panel = createPanel()
     private val settingsPanel = createPanel().apply { visibility = View.GONE }
     private val panelTitle = titleText("Controles da Live")
@@ -208,10 +225,17 @@ class FloatingControlOverlay(
     init {
         profileBubble.addView(fallbackLabel)
         profileBubble.addView(logoView)
+        profileBubble.addView(timerLabel)
 
-        // Keep the collapsed overlay strictly circular. Status and controls remain
-        // available after tapping the bubble, inside the expanded panel.
+        // The closed state is only the circular channel avatar. The elapsed timer
+        // is rendered inside that circle; no label or timer sits beside it.
         toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+        quickPauseButton.setOnClickListener {
+            if (livePausedProvider()) onResumeLive() else onPauseLive()
+            refresh()
+        }
+        quickToolsButton.setOnClickListener { showPage(Page.SETTINGS) }
+        quickStopButton.setOnClickListener { onStopLive() }
 
         root.addView(toolbar)
         root.addView(panel)
@@ -244,18 +268,7 @@ class FloatingControlOverlay(
         }
         settingsTitle.text = "Ferramentas"
         settingsPanel.addView(settingsHeader)
-        val toolsRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(14))
-        }
-        toolsRow.addView(toolTile("▣", "Captura de tela", true) {
-            settingsStatus.text = "Captura de tela do Android é a fonte principal da transmissão."
-            settingsStatus.visibility = View.VISIBLE
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        toolsRow.addView(toolTile("◉", "Câmera Facial", false, null), LinearLayout.LayoutParams(0, -2, 1f))
-        toolsRow.addView(toolTile("✎", "Escova", false, null), LinearLayout.LayoutParams(0, -2, 1f))
-        settingsPanel.addView(toolsRow)
+        settingsPanel.addView(infoCard("Captura de tela", "Fonte principal da transmissão. A captura permanece ativa enquanto a live está transmitindo; não é um botão decorativo de alternância."))
         settingsPanel.addView(panelActionLabel("CONFIGURAÇÕES DE CONTROLES"))
         settingsPanel.addView(volumeStepper("DEFINIÇÕES DE ÁUDIO · MICROFONE", micVolumeLabel, { delta ->
             val current = audioVolumeProvider().first
@@ -267,19 +280,11 @@ class FloatingControlOverlay(
             onMusicVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
         }))
-        settingsPanel.addView(infoCard("Público", "Controle ainda não integrado ao YouTube; esta tela não altera a privacidade da transmissão."))
-        settingsPanel.addView(infoCard("Comentários", "Controle ainda não integrado ao YouTube; esta tela não altera a configuração do chat."))
-        settingsPanel.addView(actionText("Compartilhar minha Live", 14f).apply {
-            setTextColor(Color.WHITE)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            background = rounded(0xFFFF7A18.toInt(), 14)
-            setPadding(dp(12), dp(14), dp(12), dp(14))
-            alpha = 0.55f
-            isEnabled = false
-            contentDescription = "Compartilhamento da live ainda indisponível nesta sobreposição"
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
-        })
+        settingsPanel.addView(infoCard("Público e comentários", "Essas opções dependem da integração com a API do YouTube. Não são exibidas como botões ativos enquanto essa integração não estiver disponível."))
         settingsPanel.addView(settingsStatus.apply { visibility = View.GONE })
+        settingsPanel.addView(panelActionLabel("AÇÕES DA TRANSMISSÃO"))
+        settingsPanel.addView(livePauseButton)
+        settingsPanel.addView(stopLiveButton)
         settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
         settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto o vídeo enviado é ocultado e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
         settingsPanel.addView(panelActionLabel("DIAGNÓSTICO TÉCNICO — FERRAMENTA TEMPORÁRIA"))
@@ -358,8 +363,17 @@ class FloatingControlOverlay(
 
     private fun showPage(next: Page) {
         page = next
-        panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
+        panel.visibility = View.GONE
         settingsPanel.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
+        toolbar.removeAllViews()
+        if (page == Page.MAIN) {
+            toolbar.addView(quickPauseButton, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(8) })
+            toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+            toolbar.addView(quickToolsButton, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(8) })
+            toolbar.addView(quickStopButton, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(8) })
+        } else {
+            toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+        }
         if (attached) root.post { keepWindowOnScreen() }
     }
 
@@ -393,10 +407,12 @@ class FloatingControlOverlay(
             liveStartedAtElapsed = null
         }
 
-        elapsedLabel.text = liveStartedAtElapsed?.let {
+        val elapsed = liveStartedAtElapsed?.let {
             val totalSeconds = ((SystemClock.elapsedRealtime() - it) / 1_000L).coerceAtLeast(0L)
             "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
         } ?: "00:00"
+        timerLabel.text = elapsed
+        elapsedLabel.text = elapsed
 
         livePauseButton.text = if (livePaused) "Retomar transmissão" else "Pausar transmissão"
         livePauseButton.isEnabled = streaming && canPauseLive
@@ -524,6 +540,21 @@ class FloatingControlOverlay(
         textSize = 10f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         setPadding(0, dp(10), 0, dp(5))
+    }
+
+    private fun quickCircleButton(glyph: String, description: String) = TextView(context).apply {
+        text = glyph
+        textSize = 22f
+        gravity = Gravity.CENTER
+        setTextColor(0xFFFF7A18.toInt())
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.WHITE)
+        }
+        elevation = dp(4).toFloat()
+        isClickable = true
+        isFocusable = true
+        contentDescription = description
     }
 
     private fun panelActionButton() = TextView(context).apply {
