@@ -13,7 +13,6 @@ import com.example.domain.model.StreamFormat
 import com.example.diagnostics.StartupFailureRecorder
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
-import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.audio.CustomAudioEffect
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
@@ -25,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import kotlin.math.sqrt
 
 data class LiveStreamTransportState(
     val isPreviewActive: Boolean = false,
@@ -50,7 +48,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     private var rtmpDisplay: GenericStream? = null
     private var screenMediaProjection: MediaProjection? = null
     private var screenProjectionCallback: MediaProjection.Callback? = null
-    private var screenMixAudioSource: MixAudioSource? = null
+    private var screenMixAudioSource: MicrophoneAwareMixAudioSource? = null
     @Volatile private var configuredMicrophoneGain = 0.9f
     private val liveAudioLimiter = PcmPeakLimiter(ceiling = 0.92f)
     private var attachedView: OpenGlView? = null
@@ -260,23 +258,16 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             stream.changeVideoSource(ScreenSource(context, projection))
             StartupFailureRecorder.stage("screen_video_source_attached")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val mixSource = MixAudioSource(projection).apply {
+                val mixSource = MicrophoneAwareMixAudioSource(
+                    mediaProjection = projection,
+                    onMicrophoneRms = { rms -> onMicrophoneLevel?.invoke(rms) }
+                ).apply {
                     microphoneVolume = configuredMicrophoneGain
                     // MediaPlayer is the sole music gain stage; do not attenuate playback twice.
                     internalVolume = 1f
                     setAudioEffect(object : CustomAudioEffect() {
-                        override fun process(pcmBuffer: ByteArray): ByteArray {
-                            var sumSquares = 0.0
-                            val sampleCount = pcmBuffer.size / 2
-                            var index = 0
-                            while (index + 1 < pcmBuffer.size) {
-                                val sample = ((pcmBuffer[index + 1].toInt() shl 8) or (pcmBuffer[index].toInt() and 0xff)).toShort().toInt()
-                                sumSquares += sample.toDouble() * sample.toDouble()
-                                index += 2
-                            }
-                            if (sampleCount > 0) onMicrophoneLevel?.invoke((sqrt(sumSquares / sampleCount) / 32768.0).toFloat())
-                            return liveAudioLimiter.process(pcmBuffer)
-                        }
+                        override fun process(pcmBuffer: ByteArray): ByteArray =
+                            liveAudioLimiter.process(pcmBuffer)
                     })
                 }
                 stream.changeAudioSource(mixSource)
