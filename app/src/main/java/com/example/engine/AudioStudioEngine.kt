@@ -30,7 +30,7 @@ data class AudioEngineState(
     val micGain: Float = 0.9f,
     val musicTargetGain: Float = 0.65f,
     val effectiveMusicGain: Float = 0.65f,
-    val duckingFloor: Float = 0.25f,
+    val duckingFloor: Float = 0f,
     val vadSensitivity: Float = 0.55f,
     val micLevelNormalized: Float = 0f,
     val musicLevelNormalized: Float = 0f,
@@ -88,7 +88,7 @@ class AudioStudioEngine(private val context: Context) {
             mode = mode,
             micGain = micGain.coerceIn(0f, 1.2f),
             musicTargetGain = musicTargetGain.coerceIn(0f, 1f),
-            duckingFloor = duckingFloor.coerceIn(0.05f, 0.8f),
+            duckingFloor = duckingFloor.coerceIn(0f, 0.8f),
             vadSensitivity = vadSensitivity.coerceIn(0.15f, 0.95f)
         )
     }
@@ -352,7 +352,7 @@ class AudioStudioEngine(private val context: Context) {
                     AudioControlMode.MANUAL -> false
                 }
                 val desiredGain = if (shouldDuck) {
-                    (targetMusic * cur.duckingFloor).coerceAtLeast(0.04f)
+                    targetMusic * cur.duckingFloor
                 } else {
                     targetMusic
                 }

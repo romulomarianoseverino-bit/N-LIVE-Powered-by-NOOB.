@@ -314,7 +314,7 @@ fun AudioStudioScreen(
                     onValueChange = { floor ->
                         viewModel.updatePreferences { it.copy(duckingFloor = floor) }
                     },
-                    valueRange = 0.05f..0.75f
+                    valueRange = 0f..0.75f
                 )
                 Text(
                     text = "Sensibilidade de detecção de voz (VAD): ${(audioState.vadSensitivity * 100).toInt()}%",
