@@ -756,6 +756,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private companion object {
         const val DIAGNOSTIC_TAG = "NLiveStreamDiag"
+        const val VIEWER_REFRESH_INTERVAL_MS = 30_000L
+        const val CHAT_RETRY_INTERVAL_MS = 6_000L
+        const val CHAT_MIN_INTERVAL_MS = 3_000L
+        const val CHAT_MAX_INTERVAL_MS = 30_000L
     }
 
     private fun postFeedback(msg: String) {
@@ -795,12 +799,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private companion object {
-        const val VIEWER_REFRESH_INTERVAL_MS = 30_000L
-        const val CHAT_RETRY_INTERVAL_MS = 6_000L
-        const val CHAT_MIN_INTERVAL_MS = 3_000L
-        const val CHAT_MAX_INTERVAL_MS = 30_000L
-    }
+
 
     private fun resolveDisplayName(uri: Uri): String? {
         return runCatching {
