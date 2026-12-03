@@ -151,6 +151,7 @@ class LiveStreamForegroundService : Service() {
                 livePausedProvider = { engine.state.value.isLivePaused },
                 canPauseLiveProvider = { engine.canPauseLive() },
                 stateProvider = { Triple(engine.state.value.isRecordingLocal, engine.state.value.isRecordingPaused, engine.isScreenCaptureStreaming()) },
+                connectingProvider = { engine.state.value.isConnecting },
                 audioVolumeProvider = {
                     val audio = (application as LivePulseApplication).audioEngine.state.value
                     audio.micGain to audio.musicTargetGain

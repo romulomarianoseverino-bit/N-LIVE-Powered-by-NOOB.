@@ -40,6 +40,7 @@ class FloatingControlOverlay(
     private val livePausedProvider: () -> Boolean,
     private val canPauseLiveProvider: () -> Boolean,
     private val stateProvider: () -> Triple<Boolean, Boolean, Boolean>,
+    private val connectingProvider: () -> Boolean,
     private val audioVolumeProvider: () -> Pair<Float, Float>,
     private val onMicVolumeChange: (Float) -> Unit,
     private val onMusicVolumeChange: (Float) -> Unit,
@@ -383,6 +384,7 @@ class FloatingControlOverlay(
 
     private fun refresh() {
         val (recording, paused, streaming) = stateProvider()
+        val connecting = connectingProvider()
         val livePaused = livePausedProvider()
         val canPauseLive = canPauseLiveProvider()
         if (streaming && liveStartedAtElapsed == null) {
@@ -405,10 +407,11 @@ class FloatingControlOverlay(
         localPauseButton.isEnabled = recording
         stopRecordingButton.text = "Encerrar gravação local"
         stopRecordingButton.isEnabled = recording
-        stopLiveButton.text = "ENCERRAR TRANSMISSÃO"
-        stopLiveButton.isEnabled = streaming
+        stopLiveButton.text = if (connecting && !streaming) "CANCELAR CONEXÃO" else "ENCERRAR TRANSMISSÃO"
+        stopLiveButton.isEnabled = streaming || connecting
 
         val currentStatus = when {
+            connecting && !streaming -> "Conectando ao YouTube. Você pode cancelar esta tentativa."
             !streaming -> "Aguardando a captura de tela e a conexão RTMP."
             livePaused -> "Live conectada. Vídeo ocultado e áudio silenciado."
             paused -> "Live ativa. A gravação local está pausada."
@@ -418,14 +421,18 @@ class FloatingControlOverlay(
         statusText.text = currentStatus
         settingsStatus.text = currentStatus
         diagnosticsStatus.text = diagnosticsSummaryProvider()
-        liveDot.text = if (streaming) "●" else "○"
-        liveLabel.text = if (streaming) "AO VIVO" else "N LIVE"
-        liveDot.setTextColor(if (streaming) 0xFFFF4351.toInt() else 0xFF9AA3AF.toInt())
+        liveDot.text = if (streaming) "●" else if (connecting) "◌" else "○"
+        liveLabel.text = if (streaming) "AO VIVO" else if (connecting) "CONECTANDO" else "N LIVE"
+        liveDot.setTextColor(
+            if (streaming) 0xFFFF4351.toInt()
+            else if (connecting) 0xFFFFA726.toInt()
+            else 0xFF9AA3AF.toInt()
+        )
         viewersLabel.text = "  ◉ —"
         val (micVolume, musicVolume) = audioVolumeProvider()
         micVolumeLabel.text = "${(micVolume * 100).toInt()}%"
         musicVolumeLabel.text = "${(musicVolume * 100).toInt()}%"
-        stopLiveButton.alpha = if (streaming) 1f else 0.5f
+        stopLiveButton.alpha = if (stopLiveButton.isEnabled) 1f else 0.5f
     }
 
     private fun installDrag() {
