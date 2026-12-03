@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.LivePulseApplication
+import com.example.diagnostics.StartupFailureRecorder
 import com.example.MainActivity
 import com.example.media.LiveStreamEngine
 import com.example.R
@@ -44,6 +45,8 @@ class LiveStreamForegroundService : Service() {
 
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Transmissão ao Vivo Ativa"
         val screenCapture = intent?.getBooleanExtra(EXTRA_SCREEN_CAPTURE, false) == true
+        StartupFailureRecorder.beginIfInactive(if (screenCapture) "screen_capture" else "camera_stream")
+        StartupFailureRecorder.stage("foreground_service_onStartCommand screenCapture=$screenCapture")
         Log.i(TAG, "Starting foreground notification format=${intent?.getStringExtra(EXTRA_FORMAT) ?: "16:9"}")
         val formatLabel = intent?.getStringExtra(EXTRA_FORMAT) ?: "16:9"
         val notification = buildOngoingNotification(title, formatLabel)
@@ -59,6 +62,10 @@ class LiveStreamForegroundService : Service() {
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             if (!cameraGranted || !microphoneGranted) {
                 Log.e(TAG, "Foreground start rejected: cameraGranted=$cameraGranted microphoneGranted=$microphoneGranted screenCapture=$screenCapture")
+                StartupFailureRecorder.stage("foreground_service_precheck_rejected cameraGranted=$cameraGranted microphoneGranted=$microphoneGranted")
+                pendingStart?.complete(false)
+                pendingStart = null
+                StartupFailureRecorder.finish("foreground_service_precheck_rejected")
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
@@ -78,17 +85,23 @@ class LiveStreamForegroundService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID_LIVE, notification)
             }
+            StartupFailureRecorder.stage("foreground_notification_started")
             pendingStart?.complete(true)
             pendingStart = null
             diagnostics.start()
+            StartupFailureRecorder.stage("diagnostics_monitor_started")
             showFloatingControlsIfAllowed()
         } catch (error: SecurityException) {
+            StartupFailureRecorder.recordException("SERVICE_SECURITY_EXCEPTION", "Falha ao iniciar serviço em primeiro plano", error)
+            StartupFailureRecorder.finish("foreground_service_security_exception")
             Log.e(TAG, "Foreground service permission/security failure: " + error.message, error)
             pendingStart?.complete(false)
             pendingStart = null
             stopSelf(startId)
             return START_NOT_STICKY
         } catch (error: IllegalArgumentException) {
+            StartupFailureRecorder.recordException("SERVICE_CONFIGURATION_EXCEPTION", "Tipo/configuração do serviço em primeiro plano", error)
+            StartupFailureRecorder.finish("foreground_service_configuration_exception")
             Log.e(TAG, "Foreground service type/configuration failure: " + error.message, error)
             pendingStart?.complete(false)
             pendingStart = null
@@ -158,7 +171,7 @@ class LiveStreamForegroundService : Service() {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "Relatório técnico N LIVE")
-            putExtra(Intent.EXTRA_TEXT, diagnostics.reportText())
+            putExtra(Intent.EXTRA_TEXT, diagnostics.reportText() + "\n\n" + StartupFailureRecorder.reportText(this))
         }
         runCatching {
             startActivity(Intent.createChooser(sendIntent, "Compartilhar relatório N LIVE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
