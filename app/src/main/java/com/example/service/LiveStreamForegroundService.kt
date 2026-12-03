@@ -219,8 +219,7 @@ class LiveStreamForegroundService : Service() {
                         .toList()
                 Triple(if (liveSession != null) viewers else null, recentMessages, liveSession != null)
             }.collect { (viewers, messages, isLive) ->
-                if (isLive) liveHudOverlay?.update(viewers, messages)
-                else liveHudOverlay?.update(null, emptyList())
+                liveHudOverlay?.update(viewers, messages, isLive)
             }
         }
     }
