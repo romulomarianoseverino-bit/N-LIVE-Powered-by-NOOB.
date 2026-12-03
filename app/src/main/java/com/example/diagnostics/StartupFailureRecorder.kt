@@ -86,7 +86,7 @@ object StartupFailureRecorder {
         }.toString()
         val safeStack = rawStack
             .replace(Regex("(?i)rtmps?://[^\\s]+"), "[RTMP_URL_REDACTED]")
-            .replace(Regex("(?i)(access_token|refresh_token|id_token|client_secret|stream_key|key)=([^&\\s]+)"), "$1=[REDACTED]")
+            .replace(Regex("(?i)(access_token|refresh_token|id_token|client_secret|stream_key|key)=([^&\\s]+)"), "\$1=[REDACTED]")
         append(kind, "$context\n$safeStack")
     }
 
