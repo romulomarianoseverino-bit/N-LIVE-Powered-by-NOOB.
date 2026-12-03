@@ -313,10 +313,12 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         StartupFailureRecorder.beginIfInactive("screen_recording")
         StartupFailureRecorder.stage("startScreenRecordingOnly_entered")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            StartupFailureRecorder.finish("screen_recording_unsupported_api")
             _state.value = _state.value.copy(connectionMessage = "Gravação de tela exige Android 5.0 ou superior")
             return null
         }
         if (rtmpDisplay?.isStreaming == true || rtmpDisplay?.isRecording == true || _state.value.isRecordingLocal) {
+            StartupFailureRecorder.finish("screen_recording_already_active")
             _state.value = _state.value.copy(connectionMessage = "Já existe uma captura ou gravação ativa")
             return null
         }
@@ -494,10 +496,12 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         StartupFailureRecorder.beginIfInactive("live_screen_capture")
         StartupFailureRecorder.stage("startScreenCaptureAndOptionalRecord_entered")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            StartupFailureRecorder.finish("live_capture_unsupported_api")
             _state.value = _state.value.copy(connectionMessage = "Captura de tela exige Android 5.0 ou superior")
             return false
         }
         if (rtmpDisplay?.isStreaming == true || rtmpDisplay?.isRecording == true) {
+            StartupFailureRecorder.finish("live_capture_already_active")
             _state.value = _state.value.copy(connectionMessage = "Já existe uma captura de tela ativa")
             return false
         }
