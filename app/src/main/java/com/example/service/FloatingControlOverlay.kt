@@ -310,13 +310,13 @@ class FloatingControlOverlay(
 
     fun show() {
         if (attached) return
-        runCatching {
-            windowManager.addView(root, params)
-            attached = true
-            handler.removeCallbacks(ticker)
-            handler.post(ticker)
-            root.post { keepWindowOnScreen() }
-        }
+        // Let the foreground service observe and log WindowManager failures instead
+        // of silently swallowing them here.
+        windowManager.addView(root, params)
+        attached = true
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
+        root.post { keepWindowOnScreen() }
     }
 
     fun update() {
