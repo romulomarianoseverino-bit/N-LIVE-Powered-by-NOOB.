@@ -171,7 +171,7 @@ class LiveStreamForegroundService : Service() {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "Relatório técnico N LIVE")
-            putExtra(Intent.EXTRA_TEXT, diagnostics.reportText() + "\n\n" + StartupFailureRecorder.reportText(this))
+            putExtra(Intent.EXTRA_TEXT, diagnostics.reportText() + "\n\n" + StartupFailureRecorder.reportText(this@LiveStreamForegroundService))
         }
         runCatching {
             startActivity(Intent.createChooser(sendIntent, "Compartilhar relatório N LIVE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
