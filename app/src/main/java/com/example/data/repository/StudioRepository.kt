@@ -380,8 +380,10 @@ class StudioRepository(
         val body = resp.body() ?: return null
         val format = runCatching { StreamFormat.valueOf(session.format) }.getOrDefault(StreamFormat.HORIZONTAL_16_9)
         body.items.forEach { item ->
-            val text = item.snippet?.displayMessage ?: item.snippet?.textMessageDetails?.messageText ?: ""
+            val snippet = item.snippet
+            val text = snippet?.displayMessage ?: snippet?.textMessageDetails?.messageText ?: ""
             val author = item.authorDetails?.displayName ?: "Espectador"
+            val isNewMessage = !dao.messageExists(item.id)
             ingestChatMessage(
                 messageId = item.id,
                 sessionId = session.id,
@@ -391,10 +393,32 @@ class StudioRepository(
                 isOwner = item.authorDetails?.isChatOwner == true,
                 isModerator = item.authorDetails?.isChatModerator == true,
                 isSponsor = item.authorDetails?.isChatSponsor == true,
-                text = text,
+                text = text.ifBlank { snippet?.type.orEmpty() },
                 youtubeModerationState = null,
-                youtubePublishedAt = item.snippet?.publishedAt.orEmpty()
+                youtubePublishedAt = snippet?.publishedAt.orEmpty()
             )
+
+            // YouTube sends paid messages and membership events as typed live-chat items.
+            // Notify only on first ingestion so page-token retries never duplicate alerts.
+            val eventTitle = when (snippet?.type) {
+                "superChatEvent" -> "Super Chat recebido"
+                "superStickerEvent" -> "Super Sticker recebido"
+                "newSponsorEvent" -> "Novo membro do canal"
+                "memberMilestoneChatEvent" -> "Mensagem de membro"
+                "membershipGiftingEvent" -> "Presentes de membros"
+                "giftMembershipReceivedEvent" -> "Presente de membro recebido"
+                "membershipGiftRedemptionEvent" -> "Presente de membro resgatado"
+                "fanFundingEvent" -> "Apoio recebido"
+                else -> null
+            }
+            if (isNewMessage && eventTitle != null) {
+                LiveStreamForegroundService.postChatOrMomentAlert(
+                    context = context,
+                    title = eventTitle,
+                    body = text.ifBlank { author },
+                    notificationId = item.id.hashCode() and 0x7fffffff
+                )
+            }
         }
 
         val nextDelay = (body.pollingIntervalMillis ?: 5000L).coerceAtLeast(3000L)
@@ -408,7 +432,7 @@ class StudioRepository(
             return null
         }
         val prefs = prefsRepo.preferencesFlow.first()
-        val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: return null
+        val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: run { _liveConcurrentViewers.value = null; return null }
         val resp = apiService.getVideoDetails("Bearer $token", videoId = videoId)
         prefsRepo.recordQuotaUsage(1)
         val viewers = if (resp.isSuccessful) resp.body()?.items?.firstOrNull()?.liveStreamingDetails?.concurrentViewers?.toIntOrNull() else null
