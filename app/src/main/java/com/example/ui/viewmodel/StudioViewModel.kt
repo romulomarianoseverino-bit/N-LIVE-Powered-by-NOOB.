@@ -764,21 +764,42 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun startYouTubeChatPolling(session: BroadcastSessionEntity) {
         chatPollingJob?.cancel()
-        if (session.activeLiveChatId.isNullOrBlank()) return
         chatPollingJob = viewModelScope.launch {
             var nextToken: String? = null
+            var nextViewerRefreshAtMs = 0L
             while (isActive) {
-                val res = repo.pollYouTubeLiveChat(session, nextToken)
-                _topTopics.value = repo.aiAnalyzer.getTopRecurringTopics(5)
-                _liveViewersCount.value = repo.fetchLiveConcurrentViewers(session)
-                if (res != null) {
-                    nextToken = res.first
-                    delay(res.second)
+                val now = System.currentTimeMillis()
+                val chatResult = if (!session.activeLiveChatId.isNullOrBlank()) {
+                    repo.pollYouTubeLiveChat(session, nextToken)
                 } else {
-                    delay(6000L)
+                    null
                 }
+
+                if (chatResult != null) {
+                    nextToken = chatResult.first
+                }
+
+                // Viewer statistics are much slower-changing than chat. Keep this request
+                // independent from chat polling to avoid unnecessary YouTube API traffic.
+                if (now >= nextViewerRefreshAtMs) {
+                    _liveViewersCount.value = runCatching {
+                        repo.fetchLiveConcurrentViewers(session)
+                    }.getOrNull()
+                    nextViewerRefreshAtMs = now + VIEWER_REFRESH_INTERVAL_MS
+                }
+
+                _topTopics.value = repo.aiAnalyzer.getTopRecurringTopics(5)
+                val chatDelay = chatResult?.second ?: CHAT_RETRY_INTERVAL_MS
+                delay(chatDelay.coerceIn(CHAT_MIN_INTERVAL_MS, CHAT_MAX_INTERVAL_MS))
             }
         }
+    }
+
+    private companion object {
+        const val VIEWER_REFRESH_INTERVAL_MS = 30_000L
+        const val CHAT_RETRY_INTERVAL_MS = 6_000L
+        const val CHAT_MIN_INTERVAL_MS = 3_000L
+        const val CHAT_MAX_INTERVAL_MS = 30_000L
     }
 
     private fun resolveDisplayName(uri: Uri): String? {
