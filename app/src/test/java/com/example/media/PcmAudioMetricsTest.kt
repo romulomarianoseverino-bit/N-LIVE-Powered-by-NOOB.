@@ -28,7 +28,7 @@ class PcmAudioMetricsTest {
         assertEquals(8192, decode(output))
     }
 
-    @Test fun mixSaturatesInsteadOfWrapping() {
+    @Test fun mixSupportsMicrophoneGainAboveUnity() {\n        val mic = byteArrayOf(0x00, 0x20) // 8192\n        val silence = byteArrayOf(0, 0)\n        val output = ByteArray(2)\n        assertTrue(PcmAudioMetrics.mix16Le(mic, silence, 1.2f, 1f, output))\n        assertEquals(9830, decode(output))\n    }\n\n    @Test fun mixSaturatesInsteadOfWrapping() {
         val full = byteArrayOf(0xFF.toByte(), 0x7F)
         val output = ByteArray(2)
         assertTrue(PcmAudioMetrics.mix16Le(full, full, 1f, 1f, output))
