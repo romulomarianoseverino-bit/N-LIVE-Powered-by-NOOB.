@@ -188,6 +188,8 @@ class FloatingControlOverlay(
     private val stopRecordingButton = panelActionButton()
     private val settingsButton = panelActionButton()
     private val stopLiveButton = panelActionButton()
+    private val settingsLivePauseButton = panelActionButton()
+    private val settingsStopLiveButton = panelActionButton()
     private val statusText = bodyText()
     private val settingsStatus = bodyText()
     private val micVolumeLabel = bodyText()
@@ -283,8 +285,14 @@ class FloatingControlOverlay(
         settingsPanel.addView(infoCard("Público e comentários", "Essas opções dependem da integração com a API do YouTube. Não são exibidas como botões ativos enquanto essa integração não estiver disponível."))
         settingsPanel.addView(settingsStatus.apply { visibility = View.GONE })
         settingsPanel.addView(panelActionLabel("AÇÕES DA TRANSMISSÃO"))
-        settingsPanel.addView(livePauseButton)
-        settingsPanel.addView(stopLiveButton)
+        settingsLivePauseButton.setOnClickListener {
+            if (livePausedProvider()) onResumeLive() else onPauseLive()
+            refresh()
+        }
+        settingsStopLiveButton.text = "Encerrar transmissão"
+        settingsStopLiveButton.setOnClickListener { onStopLive() }
+        settingsPanel.addView(settingsLivePauseButton)
+        settingsPanel.addView(settingsStopLiveButton)
         settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
         settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto o vídeo enviado é ocultado e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
         settingsPanel.addView(panelActionLabel("DIAGNÓSTICO TÉCNICO — FERRAMENTA TEMPORÁRIA"))
@@ -415,6 +423,9 @@ class FloatingControlOverlay(
         elapsedLabel.text = elapsed
 
         livePauseButton.text = if (livePaused) "Retomar transmissão" else "Pausar transmissão"
+        settingsLivePauseButton.text = livePauseButton.text
+        settingsLivePauseButton.isEnabled = streaming && canPauseLive
+        settingsLivePauseButton.alpha = if (settingsLivePauseButton.isEnabled) 1f else 0.5f
         livePauseButton.isEnabled = streaming && canPauseLive
         livePauseButton.alpha = if (livePauseButton.isEnabled) 1f else 0.5f
         recordButton.text = if (recording) "Gravação local ativa" else "Iniciar gravação local"
@@ -425,6 +436,9 @@ class FloatingControlOverlay(
         stopRecordingButton.isEnabled = recording
         stopLiveButton.text = if (connecting && !streaming) "CANCELAR CONEXÃO" else "ENCERRAR TRANSMISSÃO"
         stopLiveButton.isEnabled = streaming || connecting
+        settingsStopLiveButton.text = if (connecting && !streaming) "Cancelar conexão" else "Encerrar transmissão"
+        settingsStopLiveButton.isEnabled = streaming || connecting
+        settingsStopLiveButton.alpha = if (settingsStopLiveButton.isEnabled) 1f else 0.5f
 
         val currentStatus = when {
             connecting && !streaming -> "Conectando ao YouTube. Você pode cancelar esta tentativa."
