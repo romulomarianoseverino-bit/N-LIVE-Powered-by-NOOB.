@@ -84,6 +84,8 @@ class StudioRepository(
 
     private val _liveConcurrentViewers = MutableStateFlow<Int?>(null)
     val liveConcurrentViewers: StateFlow<Int?> = _liveConcurrentViewers.asStateFlow()
+    private val _liveLikeCount = MutableStateFlow<Int?>(null)
+    val liveLikeCount: StateFlow<Int?> = _liveLikeCount.asStateFlow()
 
     private val _accountState = MutableStateFlow(YouTubeAccountState())
     val accountState: StateFlow<YouTubeAccountState> = _accountState.asStateFlow()
@@ -429,14 +431,28 @@ class StudioRepository(
         val videoId = session.youtubeBroadcastId
         if (videoId.isNullOrBlank()) {
             _liveConcurrentViewers.value = null
+            _liveLikeCount.value = null
             return null
         }
         val prefs = prefsRepo.preferencesFlow.first()
-        val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: run { _liveConcurrentViewers.value = null; return null }
+        val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: run { _liveConcurrentViewers.value = null; _liveLikeCount.value = null; return null }
         val resp = apiService.getVideoDetails("Bearer $token", videoId = videoId)
         prefsRepo.recordQuotaUsage(1)
-        val viewers = if (resp.isSuccessful) resp.body()?.items?.firstOrNull()?.liveStreamingDetails?.concurrentViewers?.toIntOrNull() else null
+        val video = if (resp.isSuccessful) resp.body()?.items?.firstOrNull() else null
+        val viewers = video?.liveStreamingDetails?.concurrentViewers?.toIntOrNull()
         _liveConcurrentViewers.value = viewers
+        val likes = video?.statistics?.likeCount?.toIntOrNull()
+        val previousLikes = _liveLikeCount.value
+        _liveLikeCount.value = likes
+        if (likes != null && previousLikes != null && likes > previousLikes) {
+            val increase = likes - previousLikes
+            LiveStreamForegroundService.postChatOrMomentAlert(
+                context = context,
+                title = if (increase == 1) "Nova curtida na Live" else "$increase novas curtidas na Live",
+                body = "Total de curtidas: $likes",
+                notificationId = 5002001
+            )
+        }
         if (viewers != null) {
             val peak = maxOf(session.concurrentViewersPeak ?: 0, viewers)
             persistSession(session.copy(concurrentViewersPeak = peak))
