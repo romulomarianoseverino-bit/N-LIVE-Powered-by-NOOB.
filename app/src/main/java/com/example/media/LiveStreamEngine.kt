@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.example.domain.model.StreamFormat
+import com.example.diagnostics.StartupFailureRecorder
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
@@ -200,16 +201,20 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         format: StreamFormat,
         bitrateKbps: Int
     ): GenericStream {
+        StartupFailureRecorder.stage("createScreenStream_begin format=${format.shortLabel} bitrateKbps=$bitrateKbps")
         val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        StartupFailureRecorder.stage("media_projection_manager_obtained")
         val projection = manager.getMediaProjection(resultCode, resultData)
             ?: throw IllegalStateException("O Android não autorizou a captura da tela")
         screenMediaProjection = projection
+        StartupFailureRecorder.stage("media_projection_created")
 
         val stream = GenericStream(context, this, NoVideoSource(), MicrophoneSource()).apply {
             // MediaProjection may produce frames only when the display changes.
             getGlInterface().setForceRender(true, 15)
         }
         try {
+            StartupFailureRecorder.stage("generic_stream_created")
             check(stream.prepareVideo(
                 format.width,
                 format.height,
@@ -218,6 +223,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 iFrameInterval = 2,
                 rotation = 0
             )) { "O codificador não aceitou a resolução ${format.width}x${format.height}" }
+            StartupFailureRecorder.stage("video_encoder_prepared")
             check(stream.prepareAudio(
                 44_100,
                 true,
@@ -226,6 +232,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 noiseSuppressor = true
             )) { "Não foi possível preparar o microfone" }
 
+            StartupFailureRecorder.stage("audio_encoder_prepared")
             val projectionCallback = object : MediaProjection.Callback() {
                 override fun onStop() {
                     val wasLiveActive = _state.value.isConnecting || _state.value.isStreaming
@@ -249,7 +256,9 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             }
             projection.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
             screenProjectionCallback = projectionCallback
+            StartupFailureRecorder.stage("media_projection_callback_registered")
             stream.changeVideoSource(ScreenSource(context, projection))
+            StartupFailureRecorder.stage("screen_video_source_attached")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val mixSource = MixAudioSource(projection).apply {
                     microphoneVolume = configuredMicrophoneGain
@@ -272,12 +281,16 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 }
                 stream.changeAudioSource(mixSource)
                 screenMixAudioSource = mixSource
+                StartupFailureRecorder.stage("mixed_audio_source_attached")
             } else {
                 stream.changeAudioSource(MicrophoneSource())
                 screenMixAudioSource = null
+                StartupFailureRecorder.stage("microphone_audio_source_attached")
             }
             return stream
         } catch (error: Exception) {
+            StartupFailureRecorder.recordException("CREATE_SCREEN_STREAM_EXCEPTION", "Falha em createScreenStream", error)
+            StartupFailureRecorder.stage("createScreenStream_exception")
             releaseScreenStream(stream)
             throw error
         }
@@ -297,6 +310,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
 
     /** Records the Android screen locally without starting an RTMP/YouTube broadcast. */
     fun startScreenRecordingOnly(format: StreamFormat, sessionId: Long, resultCode: Int, resultData: Intent): String? {
+        StartupFailureRecorder.beginIfInactive("screen_recording")
+        StartupFailureRecorder.stage("startScreenRecordingOnly_entered")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
             _state.value = _state.value.copy(connectionMessage = "Gravação de tela exige Android 5.0 ou superior")
             return null
@@ -308,6 +323,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         val display = try {
             createScreenStream(resultCode, resultData, format, 5_000)
         } catch (error: Exception) {
+            StartupFailureRecorder.recordException("SCREEN_RECORDING_PREPARE_EXCEPTION", "Preparação da gravação de tela", error)
+            StartupFailureRecorder.finish("screen_recording_prepare_failed")
             _state.value = _state.value.copy(connectionMessage = "Não foi possível preparar a captura: ${error.localizedMessage ?: "erro desconhecido"}")
             return null
         }
@@ -316,15 +333,20 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             val recDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
             check((recDir.exists() || recDir.mkdirs()) && recDir.isDirectory) { "Não foi possível criar a pasta de gravações" }
             val outFile = File(recDir, "screen_${sessionId}_${System.currentTimeMillis()}.mp4")
+            StartupFailureRecorder.stage("screen_recording_file_ready")
             display.startRecord(outFile.absolutePath) { status ->
                 Log.d(TAG, "Screen-only recording status=$status")
             }
+            StartupFailureRecorder.stage("root_encoder_startRecord_returned isRecording=${display.isRecording}")
             check(display.isRecording) { "O gravador não iniciou" }
             _state.value = _state.value.copy(isPreviewActive = false, isConnecting = false, isStreaming = false,
                 isRecordingLocal = true, localRecordingPath = outFile.absolutePath,
                 connectionMessage = "Gravação da tela ativa (${format.shortLabel})")
+            StartupFailureRecorder.finish("screen_recording_started")
             outFile.absolutePath
         }.getOrElse { error ->
+            StartupFailureRecorder.recordException("SCREEN_RECORDING_START_EXCEPTION", "Falha ao iniciar gravação de tela", error)
+            StartupFailureRecorder.finish("screen_recording_start_failed")
             Log.e(TAG, "Screen-only recording start failed: ${error.localizedMessage}", error)
             releaseScreenStream(display)
             _state.value = _state.value.copy(isConnecting = false, isStreaming = false, isRecordingLocal = false,
@@ -469,6 +491,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         rtmpUrl: String, format: StreamFormat, bitrateKbps: Int,
         recordLocally: Boolean, sessionId: Long, resultCode: Int, resultData: Intent
     ): Boolean {
+        StartupFailureRecorder.beginIfInactive("live_screen_capture")
+        StartupFailureRecorder.stage("startScreenCaptureAndOptionalRecord_entered")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
             _state.value = _state.value.copy(connectionMessage = "Captura de tela exige Android 5.0 ou superior")
             return false
@@ -480,6 +504,8 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         val display = try {
             createScreenStream(resultCode, resultData, format, bitrateKbps)
         } catch (error: Exception) {
+            StartupFailureRecorder.recordException("LIVE_CAPTURE_PREPARE_EXCEPTION", "Preparação da captura para live", error)
+            StartupFailureRecorder.finish("live_capture_prepare_failed")
             _state.value = _state.value.copy(
                 isConnecting = false,
                 isStreaming = false,
@@ -508,9 +534,13 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 isLivePaused = false, isPauseSupported = true,
                 connectionMessage = "Capturando a tela do celular e conectando ao YouTube..."
             )
+            StartupFailureRecorder.stage("root_encoder_startStream_call")
             display.startStream(rtmpUrl)
+            StartupFailureRecorder.finish("live_rtmp_start_requested")
             true
         }.getOrElse { error ->
+            StartupFailureRecorder.recordException("LIVE_CAPTURE_START_EXCEPTION", "Falha ao iniciar transmissão de tela", error)
+            StartupFailureRecorder.finish("live_capture_start_failed")
             Log.e(TAG, "Screen capture start failed: " + error.localizedMessage, error)
             releaseScreenStream(display)
             _state.value = _state.value.copy(
