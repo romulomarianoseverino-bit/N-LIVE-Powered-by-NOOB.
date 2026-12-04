@@ -146,10 +146,10 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
     }
 
     val requestAllRequiredPermissions = {
-        val perms = mutableListOf(
-            Manifest.permission.CAMERA,
-            Manifest.permission.RECORD_AUDIO
-        )
+        // The current broadcast and screen-recording flows capture the display,
+        // not the camera. Ask only for microphone access here; camera permission
+        // should be requested later only if an explicit camera source is added.
+        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -343,9 +343,8 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
 }
 
 private fun checkMediaPermissions(context: android.content.Context): Boolean {
-    val cam = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+    // Screen capture needs microphone permission for the current mixed-audio path;
+    // it does not require camera access.
+    return ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
         PackageManager.PERMISSION_GRANTED
-    val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-        PackageManager.PERMISSION_GRANTED
-    return cam && mic
 }
