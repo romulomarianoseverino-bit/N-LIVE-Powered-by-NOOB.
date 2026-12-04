@@ -393,7 +393,9 @@ fun BroadcastScreen(
                     } else if (!isLive) {
                         Button(
                             onClick = {
-                                if (!hasOverlayPermission) {
+                                if (!hasCameraMicPermissions) {
+                                    onRequestPermissions()
+                                } else if (!hasOverlayPermission) {
                                     val permissionIntent = Intent(
                                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                         Uri.parse("package:${context.packageName}")
@@ -417,6 +419,8 @@ fun BroadcastScreen(
                             onClick = {
                                 if (transportState.isRecordingLocal) {
                                     viewModel.stopScreenRecording()
+                                } else if (!hasCameraMicPermissions) {
+                                    onRequestPermissions()
                                 } else if (!hasOverlayPermission) {
                                     val permissionIntent = Intent(
                                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
