@@ -257,6 +257,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                         isConnecting = false,
                         isStreaming = false,
                         isRecordingLocal = false,
+                        isScreenRecordingArmed = false,
                         isRecordingPaused = false,
                         isLivePaused = false,
                         isPauseSupported = false,
@@ -670,6 +671,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             releaseScreenStream(display)
             _state.value = _state.value.copy(
                 isConnecting = false, isStreaming = false, isRecordingLocal = false,
+                isScreenRecordingArmed = false,
                 localRecordingPath = null,
                 connectionMessage = "Não foi possível iniciar a captura de tela: " + (error.localizedMessage ?: "erro desconhecido")
             )
@@ -686,6 +688,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isConnecting = false,
             isStreaming = false,
             isRecordingLocal = false,
+            isScreenRecordingArmed = false,
             isRecordingPaused = false,
             isLivePaused = false,
             isPauseSupported = false,
@@ -739,6 +742,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isConnecting = false,
             isStreaming = false,
             isRecordingLocal = false,
+            isScreenRecordingArmed = false,
             isRecordingPaused = false,
             isLivePaused = false,
             isPauseSupported = false,
@@ -767,6 +771,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             isConnecting = false,
             isStreaming = false,
             isRecordingLocal = false,
+            isScreenRecordingArmed = false,
             isRecordingPaused = false,
             isLivePaused = false,
             isPauseSupported = false,
