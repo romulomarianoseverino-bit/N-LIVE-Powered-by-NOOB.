@@ -417,7 +417,7 @@ fun BroadcastScreen(
                         }
                         OutlinedButton(
                             onClick = {
-                                if (transportState.isRecordingLocal) {
+                                if (transportState.isRecordingLocal || transportState.isScreenRecordingArmed) {
                                     viewModel.stopScreenRecording()
                                 } else if (!hasCameraMicPermissions) {
                                     onRequestPermissions()
@@ -436,10 +436,14 @@ fun BroadcastScreen(
                             enabled = !isPreparing,
                             modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("screen_record_button")
                         ) {
-                            Icon(if (transportState.isRecordingLocal) Icons.Default.Stop else Icons.Default.FiberManualRecord,
-                                contentDescription = null, tint = if (transportState.isRecordingLocal) MaterialTheme.colorScheme.error else BroadcastCrimson)
+                            Icon(if (transportState.isRecordingLocal || transportState.isScreenRecordingArmed) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                                contentDescription = null, tint = if (transportState.isRecordingLocal || transportState.isScreenRecordingArmed) MaterialTheme.colorScheme.error else BroadcastCrimson)
                             Spacer(Modifier.width(6.dp))
-                            Text(if (transportState.isRecordingLocal) "Parar gravação" else "Gravar tela")
+                            Text(when {
+                                transportState.isRecordingLocal -> "Parar gravação"
+                                transportState.isScreenRecordingArmed -> "Cancelar preparação"
+                                else -> "Gravar tela"
+                            })
                         }
                     } else {
                         Column(
