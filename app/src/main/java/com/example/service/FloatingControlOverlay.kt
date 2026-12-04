@@ -310,7 +310,7 @@ class FloatingControlOverlay(
         settingsStatus.apply {
             visibility = View.VISIBLE
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = rounded(0xFFEDEFF3.toInt(), 12)
+            background = rounded(0xFF242830.toInt(), 12)
         }
         settingsPanel.addView(settingsStatus)
         settingsPanel.addView(panelActionLabel("CONTROLES DA LIVE"))
@@ -565,7 +565,7 @@ class FloatingControlOverlay(
         orientation = LinearLayout.VERTICAL
         visibility = View.GONE
         setPadding(dp(14), dp(12), dp(14), dp(14))
-        background = rounded(0xFFFAFAFC.toInt(), 20)
+        background = rounded(0xE612151B.toInt(), 20)
         elevation = dp(12).toFloat()
         layoutParams = LinearLayout.LayoutParams(
             minOf((context.resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(240)), dp(380)),
@@ -575,21 +575,21 @@ class FloatingControlOverlay(
 
     private fun titleText(value: String) = TextView(context).apply {
         text = value
-        setTextColor(0xFF171A20.toInt())
+        setTextColor(Color.WHITE)
         textSize = 16f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER_VERTICAL
     }
 
     private fun bodyText() = TextView(context).apply {
-        setTextColor(0xFF626873.toInt())
+        setTextColor(0xFFB8C0CC.toInt())
         textSize = 12f
         setPadding(dp(2), dp(4), dp(2), dp(8))
     }
 
     private fun actionText(value: String, size: Float) = TextView(context).apply {
         text = value
-        setTextColor(0xFF4B5059.toInt())
+        setTextColor(0xFFE7EBF2.toInt())
         textSize = size
         gravity = Gravity.CENTER
         isClickable = true
@@ -598,7 +598,7 @@ class FloatingControlOverlay(
 
     private fun panelActionLabel(label: String) = TextView(context).apply {
         text = label
-        setTextColor(0xFF737B87.toInt())
+        setTextColor(0xFF9BA5B3.toInt())
         textSize = 10f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         setPadding(0, dp(10), 0, dp(5))
@@ -620,11 +620,11 @@ class FloatingControlOverlay(
     }
 
     private fun panelActionButton() = TextView(context).apply {
-        setTextColor(0xFF252A32.toInt())
+        setTextColor(0xFFF0F2F6.toInt())
         textSize = 13f
         gravity = Gravity.CENTER
         setPadding(dp(12), dp(12), dp(12), dp(12))
-        background = rounded(0xFFEDEFF3.toInt(), 12)
+        background = rounded(0xFF242830.toInt(), 12)
         isClickable = true
         isFocusable = true
         layoutParams = LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -644,7 +644,7 @@ class FloatingControlOverlay(
             setTextColor(if (enabled) 0xFFFF7A18.toInt() else 0xFF777D87.toInt())
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0xFFF0F1F4.toInt())
+                setColor(0xFF303641.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(dp(54), dp(54))
         }
@@ -653,7 +653,7 @@ class FloatingControlOverlay(
             text = label
             textSize = 10f
             gravity = Gravity.CENTER
-            setTextColor(0xFF343943.toInt())
+            setTextColor(0xFFD6DCE5.toInt())
             setPadding(0, dp(6), 0, 0)
         })
         if (enabled && onClick != null) setOnClickListener { onClick() }
@@ -663,28 +663,28 @@ class FloatingControlOverlay(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(10), dp(5), dp(10), dp(5))
-        background = rounded(0xFFEDEFF3.toInt(), 12)
+        background = rounded(0xFF242830.toInt(), 12)
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) }
         addView(TextView(context).apply {
             text = label
-            setTextColor(0xFF252A32.toInt())
+            setTextColor(0xFFF0F2F6.toInt())
             textSize = 12f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         addView(actionText("−", 22f).apply {
-            background = rounded(0xFFDDE1E8.toInt(), 10)
+            background = rounded(0xFF343C49.toInt(), 10)
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(6) }
             setOnClickListener { onChange(-0.05f) }
         })
         valueView.apply {
             gravity = Gravity.CENTER
-            setTextColor(0xFF171A20.toInt())
+            setTextColor(Color.WHITE)
             textSize = 14f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
         addView(valueView, LinearLayout.LayoutParams(dp(48), dp(42)))
         addView(actionText("+", 22f).apply {
-            background = rounded(0xFFDDE1E8.toInt(), 10)
+            background = rounded(0xFF343C49.toInt(), 10)
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(6) }
             setOnClickListener { onChange(0.05f) }
         })
@@ -693,7 +693,7 @@ class FloatingControlOverlay(
     private fun infoCard(title: String, description: String) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(12), dp(10), dp(12), dp(10))
-        background = rounded(0xFFEDEFF3.toInt(), 12)
+        background = rounded(0xFF242830.toInt(), 12)
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) }
         addView(TextView(context).apply {
             text = title
@@ -703,7 +703,7 @@ class FloatingControlOverlay(
         })
         addView(TextView(context).apply {
             text = description
-            setTextColor(0xFF626873.toInt())
+            setTextColor(0xFFB8C0CC.toInt())
             textSize = 11f
             setPadding(0, dp(3), 0, 0)
         })
