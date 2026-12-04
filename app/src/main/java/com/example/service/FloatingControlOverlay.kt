@@ -63,13 +63,23 @@ class FloatingControlOverlay(
     }
 
     private val toolbar = LinearLayout(context).apply {
-        // Closed: avatar only. Expanded: actionable circular controls around the avatar.
-        orientation = LinearLayout.HORIZONTAL
+        // Closed: avatar only. Expanded: reference layout with three upper circles
+        // and two lower action circles, matching the supplied "Como deve ficar" image.
+        orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         setPadding(0, 0, 0, 0)
         background = null
         elevation = 0f
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, bubbleSize)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+    }
+    private val expandedTopRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+    }
+    private val expandedBottomRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
     }
 
     private val liveDot = TextView(context).apply {
@@ -229,6 +239,10 @@ class FloatingControlOverlay(
     private val diagnosticsShareButton = panelActionButton()
     private val quickPauseButton = quickCircleButton("Ⅱ", "Pausar ou retomar transmissão")
     private val quickToolsButton = quickCircleButton("⚒", "Abrir ferramentas")
+    private val quickStopButton = quickCircleButton("■", "Encerrar transmissão").apply {
+        setTextColor(0xFFFF4351.toInt())
+    }
+    private val quickBrushButton = quickCircleButton("●", "Abrir ferramentas de escova")
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -404,8 +418,10 @@ class FloatingControlOverlay(
             refresh()
         }
         quickToolsButton.setOnClickListener {
-            showPage(if (page == Page.SETTINGS) Page.MAIN else Page.SETTINGS)
+            showPage(Page.SETTINGS)
         }
+        quickStopButton.setOnClickListener { onStopLive() }
+        quickBrushButton.setOnClickListener { showPage(Page.SETTINGS) }
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         recordButton.setOnClickListener {
             onStartRecording()
@@ -475,25 +491,47 @@ class FloatingControlOverlay(
 
     private fun showPage(next: Page) {
         page = next
-        // The old oversized dark "Controles da Live" card is intentionally removed.
-        // The requested compact horizontal control bar is the expanded main state.
         panel.visibility = View.GONE
         settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
         toolbar.removeAllViews()
+        expandedTopRow.removeAllViews()
+        expandedBottomRow.removeAllViews()
         if (page == Page.CLOSED) {
             toolbar.background = null
             toolbar.setPadding(0, 0, 0, 0)
+            expandedBottomRow.visibility = View.GONE
             toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
-        } else {
-            toolbar.background = rounded(0xF20D1015.toInt(), 24)
-            toolbar.setPadding(dp(9), dp(5), dp(9), dp(5))
-            toolbar.addView(quickPauseButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(8) })
-            toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
-            toolbar.addView(elapsedLabel, LinearLayout.LayoutParams(dp(54), dp(42)).apply {
-                marginStart = dp(4)
-                marginEnd = dp(4)
+        } else if (page == Page.MAIN) {
+            toolbar.background = rounded(0xE6101217.toInt(), 30)
+            toolbar.setPadding(dp(12), dp(12), dp(12), dp(12))
+            expandedBottomRow.visibility = View.VISIBLE
+
+            // Upper row: pause | large channel logo with timer | tools.
+            val sideSize = dp(84)
+            val centerSize = dp(112)
+            expandedTopRow.addView(quickPauseButton, LinearLayout.LayoutParams(sideSize, sideSize).apply {
+                marginEnd = dp(12)
             })
-            toolbar.addView(quickToolsButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(4) })
+            expandedTopRow.addView(profileBubble, LinearLayout.LayoutParams(centerSize, centerSize))
+            expandedTopRow.addView(quickToolsButton, LinearLayout.LayoutParams(sideSize, sideSize).apply {
+                marginStart = dp(12)
+            })
+            toolbar.addView(expandedTopRow)
+
+            // Lower row: stop live | brush, positioned beneath the main three controls.
+            expandedBottomRow.setPadding(0, dp(16), 0, dp(2))
+            expandedBottomRow.addView(quickStopButton, LinearLayout.LayoutParams(dp(84), dp(84)).apply {
+                marginEnd = dp(24)
+            })
+            expandedBottomRow.addView(quickBrushButton, LinearLayout.LayoutParams(dp(84), dp(84)).apply {
+                marginStart = dp(24)
+            })
+            toolbar.addView(expandedBottomRow)
+        } else {
+            toolbar.background = null
+            toolbar.setPadding(0, 0, 0, 0)
+            expandedBottomRow.visibility = View.GONE
+            toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
         }
         if (attached) root.post { keepWindowOnScreen() }
     }
