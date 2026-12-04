@@ -167,7 +167,7 @@ class LiveStreamForegroundService : Service() {
                 connectingProvider = { engine.state.value.isConnecting },
                 audioVolumeProvider = {
                     val audio = (application as LivePulseApplication).audioEngine.state.value
-                    audio.micGain to audio.musicTargetGain
+                    Triple(audio.micGain, audio.musicTargetGain, engine.currentInternalAudioVolume())
                 },
                 onMicVolumeChange = { value ->
                     (application as LivePulseApplication).audioEngine.setManualMicVolume(value)
@@ -179,7 +179,8 @@ class LiveStreamForegroundService : Service() {
                 onShareLive = { shareLiveLink() },
                 onMusicVolumeChange = { value ->
                     (application as LivePulseApplication).audioEngine.setManualMusicVolume(value)
-                }
+                },
+                onInternalAudioVolumeChange = { value -> engine.updateInternalAudioVolume(value); floatingControls?.update() }
             )
         }
         runCatching {
