@@ -1,11 +1,13 @@
 package com.example.media
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -483,17 +485,52 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
 
     fun isScreenCaptureStreaming(): Boolean = rtmpDisplay?.isStreaming == true
 
+    private fun publishScreenRecordingToGallery(privatePath: String): String? {
+        val source = File(privatePath)
+        if (!source.exists() || source.length() <= 0L) {
+            Log.e(TAG, "Recording file missing or empty: $privatePath")
+            return null
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return privatePath
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, source.name)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/N LIVE")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        return runCatching {
+            resolver.openOutputStream(uri, "w")?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: error("Não foi possível abrir o destino da galeria")
+            val completed = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+            check(resolver.update(uri, completed, null, null) > 0) { "Não foi possível publicar o vídeo na galeria" }
+            uri.toString()
+        }.onFailure {
+            runCatching { resolver.delete(uri, null, null) }
+            Log.e(TAG, "Could not publish screen recording to MediaStore", it)
+        }.getOrNull()
+    }
+
     fun stopScreenRecordingOnly(): String? {
         val display = rtmpDisplay ?: return null
-        val savedPath = _state.value.localRecordingPath
-        runCatching {
+        val privatePath = _state.value.localRecordingPath
+        val stopped = runCatching {
             if (display.isRecording) display.stopRecord()
             if (display.isStreaming) display.stopStream()
-        }.onFailure { Log.e(TAG, "Screen recording stop failed", it) }
+            true
+        }.onFailure { Log.e(TAG, "Screen recording stop failed", it) }.getOrDefault(false)
         releaseScreenStream(display)
+        val galleryUri = if (stopped && !privatePath.isNullOrBlank()) {
+            publishScreenRecordingToGallery(privatePath)
+        } else null
         _state.value = _state.value.copy(isConnecting = false, isStreaming = false, isRecordingLocal = false,
-            localRecordingPath = null, currentBitrateBps = 0L, connectionMessage = "Gravação da tela encerrada")
-        return savedPath
+            localRecordingPath = null, currentBitrateBps = 0L,
+            connectionMessage = if (galleryUri != null) "Vídeo salvo na galeria: Movies/N LIVE" else "Gravação encerrada; verifique a pasta privada do N LIVE")
+        return galleryUri
     }
     /** Starts a real Android MediaProjection screen capture and sends it to RTMP. */
     fun startScreenCaptureAndOptionalRecord(
