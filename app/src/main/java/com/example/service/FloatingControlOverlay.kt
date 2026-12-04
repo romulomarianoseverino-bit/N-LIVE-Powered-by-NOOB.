@@ -170,10 +170,6 @@ class FloatingControlOverlay(
         }
     }
 
-    private val quickPauseButton = quickCircleButton("Ⅱ", "Pausar ou retomar transmissão")
-    private val quickToolsButton = quickCircleButton("🔧", "Abrir ferramentas e configurações")
-    private val quickStopButton = quickCircleButton("■", "Encerrar transmissão")
-
     private val panel = createPanel()
     private val settingsPanel = createPanel().apply { visibility = View.VISIBLE }
     private val settingsScroll = ScrollView(context).apply {
@@ -252,13 +248,6 @@ class FloatingControlOverlay(
         // The closed state is only the circular channel avatar. The elapsed timer
         // is rendered inside that circle; no label or timer sits beside it.
         toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
-        quickPauseButton.setOnClickListener {
-            if (livePausedProvider()) onResumeLive() else onPauseLive()
-            refresh()
-        }
-        quickToolsButton.setOnClickListener { showPage(Page.SETTINGS) }
-        quickStopButton.setOnClickListener { onStopLive() }
-
         root.addView(toolbar)
         root.addView(panel)
         root.addView(settingsScroll)
@@ -317,7 +306,7 @@ class FloatingControlOverlay(
             onInternalAudioVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
         }))
-        settingsPanel.addView(infoCard("Público e comentários", "Os dados reais de espectadores e o chat serão exibidos aqui quando recebidos da integração com o YouTube."))
+        settingsPanel.addView(infoCard("Público e comentários", "O HUD sobre o jogo exibe a contagem real de espectadores simultâneos e as mensagens aprovadas do chat do YouTube."))
         settingsStatus.apply {
             visibility = View.VISIBLE
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -353,8 +342,8 @@ class FloatingControlOverlay(
         diagnosticsShareButton.setOnClickListener { onShareDiagnostics() }
         diagnosticsButton.setOnLongClickListener { onShareDiagnostics(); true }
 
-        profileBubble.setOnClickListener { showPage(if (page == Page.CLOSED) Page.SETTINGS else Page.CLOSED) }
-        toolbar.setOnClickListener { showPage(if (page == Page.CLOSED) Page.SETTINGS else Page.CLOSED) }
+        profileBubble.setOnClickListener { showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED) }
+        toolbar.setOnClickListener { showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED) }
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         recordButton.setOnClickListener {
             onStartRecording()
@@ -424,7 +413,7 @@ class FloatingControlOverlay(
 
     private fun showPage(next: Page) {
         page = next
-        panel.visibility = View.GONE
+        panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
         settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
         toolbar.removeAllViews()
         toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
