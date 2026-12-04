@@ -214,6 +214,8 @@ class FloatingControlOverlay(
     private val diagnosticsDetail = bodyText().apply { visibility = View.GONE }
     private val diagnosticsButton = panelActionButton()
     private val diagnosticsShareButton = panelActionButton()
+    private val quickPauseButton = quickCircleButton("Ⅱ", "Pausar ou retomar transmissão")
+    private val quickToolsButton = quickCircleButton("⚙", "Abrir ferramentas")
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -344,6 +346,13 @@ class FloatingControlOverlay(
 
         profileBubble.setOnClickListener { showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED) }
         toolbar.setOnClickListener { showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED) }
+        quickPauseButton.setOnClickListener {
+            if (livePausedProvider()) onResumeLive() else onPauseLive()
+            refresh()
+        }
+        quickToolsButton.setOnClickListener {
+            showPage(if (page == Page.SETTINGS) Page.MAIN else Page.SETTINGS)
+        }
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         recordButton.setOnClickListener {
             onStartRecording()
@@ -416,7 +425,17 @@ class FloatingControlOverlay(
         panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
         settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
         toolbar.removeAllViews()
-        toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+        if (page == Page.CLOSED) {
+            toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+        } else {
+            toolbar.addView(quickPauseButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(9) })
+            toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+            toolbar.addView(elapsedLabel, LinearLayout.LayoutParams(dp(54), dp(42)).apply {
+                marginStart = dp(5)
+                marginEnd = dp(5)
+            })
+            toolbar.addView(quickToolsButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(5) })
+        }
         if (attached) root.post { keepWindowOnScreen() }
     }
 
@@ -458,6 +477,11 @@ class FloatingControlOverlay(
         elapsedLabel.text = elapsed
 
         livePauseButton.text = if (livePaused) "Retomar transmissão" else "Pausar transmissão"
+        quickPauseButton.text = if (livePaused) "▶" else "Ⅱ"
+        quickPauseButton.contentDescription = livePauseButton.text
+        quickPauseButton.setTextColor(if (livePaused) 0xFF42D392.toInt() else 0xFFFF5964.toInt())
+        quickPauseButton.isEnabled = streaming && canPauseLive
+        quickPauseButton.alpha = if (quickPauseButton.isEnabled) 1f else 0.45f
         settingsLivePauseButton.text = livePauseButton.text
         settingsLivePauseButton.isEnabled = streaming && canPauseLive
         settingsLivePauseButton.alpha = if (settingsLivePauseButton.isEnabled) 1f else 0.5f
@@ -611,7 +635,8 @@ class FloatingControlOverlay(
         setTextColor(0xFFFF7A18.toInt())
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.WHITE)
+            setColor(0xFF303641.toInt())
+            setStroke(dp(1), 0xFF596273.toInt())
         }
         elevation = dp(4).toFloat()
         isClickable = true
@@ -697,7 +722,7 @@ class FloatingControlOverlay(
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) }
         addView(TextView(context).apply {
             text = title
-            setTextColor(0xFF252A32.toInt())
+            setTextColor(0xFFF0F2F6.toInt())
             textSize = 13f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
