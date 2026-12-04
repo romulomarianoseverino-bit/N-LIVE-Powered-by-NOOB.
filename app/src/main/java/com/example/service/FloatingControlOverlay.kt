@@ -331,9 +331,9 @@ class FloatingControlOverlay(
         shareLiveButton.textSize = 14f
         shareLiveButton.setPadding(dp(14), dp(15), dp(14), dp(15))
         shareLiveButton.setOnClickListener { onShareLive() }
-        settingsPanel.addView(shareLiveButton)
         settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
         settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto o vídeo enviado é ocultado e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
+        settingsPanel.addView(shareLiveButton)
         diagnosticsButton.text = "Ver detalhes do diagnóstico"
         diagnosticsShareButton.text = "Compartilhar relatório técnico"
         diagnosticsShareButton.visibility = View.GONE
