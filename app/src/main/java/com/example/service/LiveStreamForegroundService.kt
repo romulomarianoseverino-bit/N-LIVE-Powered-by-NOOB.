@@ -28,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 class LiveStreamForegroundService : Service() {
 
@@ -131,6 +132,7 @@ class LiveStreamForegroundService : Service() {
     private var liveHudOverlay: LiveHudOverlay? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var hudUpdatesJob: Job? = null
+    private var screenRecordingStartJob: Job? = null
     private val diagnostics: LiveDiagnosticsMonitor by lazy {
         LiveDiagnosticsMonitor(this, (application as LivePulseApplication).liveStreamEngine)
     }
@@ -150,7 +152,20 @@ class LiveStreamForegroundService : Service() {
                 onPause = { engine.pauseLocalRecording(); floatingControls?.update() },
                 onResume = { engine.resumeLocalRecording(); floatingControls?.update() },
                 onStopRecording = {
-                    engine.stopLocalRecording()
+                    val current = engine.state.value
+                    if (!current.isStreaming && (current.isRecordingLocal || current.isScreenRecordingArmed)) {
+                        val wasRecording = current.isRecordingLocal
+                        val saved = engine.stopScreenRecordingOnly()
+                        (application as? LivePulseApplication)?.audioEngine?.setLiveCaptureActive(false)
+                        val message = when {
+                            !wasRecording -> "Preparação da gravação cancelada."
+                            !saved.isNullOrBlank() -> "Vídeo salvo em Movies/N LIVE."
+                            else -> "Gravação encerrada. Não foi possível confirmar a publicação na galeria."
+                        }
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    } else {
+                        engine.stopLocalRecording()
+                    }
                     floatingControls?.update()
                     if (!engine.state.value.isStreaming) {
                         floatingControls?.hide()
@@ -159,7 +174,36 @@ class LiveStreamForegroundService : Service() {
                         stopSelf()
                     }
                 },
-                onStartRecording = { engine.startLocalRecordingWhileStreaming(System.currentTimeMillis()); floatingControls?.update() },
+                onStartRecording = {
+                    if (engine.state.value.isScreenRecordingArmed) {
+                        if (screenRecordingStartJob?.isActive != true) {
+                            screenRecordingStartJob = serviceScope.launch {
+                                Toast.makeText(this@LiveStreamForegroundService, "A gravação começa em 3...", Toast.LENGTH_SHORT).show()
+                                delay(1_000L)
+                                if (!engine.state.value.isScreenRecordingArmed) return@launch
+                                Toast.makeText(this@LiveStreamForegroundService, "2...", Toast.LENGTH_SHORT).show()
+                                delay(1_000L)
+                                if (!engine.state.value.isScreenRecordingArmed) return@launch
+                                Toast.makeText(this@LiveStreamForegroundService, "1...", Toast.LENGTH_SHORT).show()
+                                delay(1_000L)
+                                if (!engine.state.value.isScreenRecordingArmed) return@launch
+                                val liveApp = application as? LivePulseApplication
+                                liveApp?.audioEngine?.setLiveCaptureActive(true)
+                                val started = engine.startPreparedScreenRecordingOnly()
+                                if (started.isNullOrBlank()) {
+                                    liveApp?.audioEngine?.setLiveCaptureActive(false)
+                                    Toast.makeText(this@LiveStreamForegroundService, "Não foi possível iniciar a gravação.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    Toast.makeText(this@LiveStreamForegroundService, "Gravação iniciada.", Toast.LENGTH_SHORT).show()
+                                }
+                                floatingControls?.update()
+                            }
+                        }
+                    } else {
+                        engine.startLocalRecordingWhileStreaming(System.currentTimeMillis())
+                        floatingControls?.update()
+                    }
+                },
                 onStopLive = {
                     engine.stopAll(LiveStreamEngine.NOTIFICATION_STOP_REASON)
                     floatingControls?.hide()
@@ -172,6 +216,7 @@ class LiveStreamForegroundService : Service() {
                 livePausedProvider = { engine.state.value.isLivePaused },
                 canPauseLiveProvider = { engine.canPauseLive() },
                 stateProvider = { Triple(engine.state.value.isRecordingLocal, engine.state.value.isRecordingPaused, engine.isScreenCaptureStreaming()) },
+                screenRecordingArmedProvider = { engine.state.value.isScreenRecordingArmed },
                 connectingProvider = { engine.state.value.isConnecting },
                 audioVolumeProvider = {
                     val audio = (application as LivePulseApplication).audioEngine.state.value
@@ -292,6 +337,8 @@ class LiveStreamForegroundService : Service() {
                     it
                 )
             }
+        screenRecordingStartJob?.cancel()
+        screenRecordingStartJob = null
         hideFloatingControls()
         serviceScope.cancel()
         Log.w(TAG, "Foreground service destroyed")
