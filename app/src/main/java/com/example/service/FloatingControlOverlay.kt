@@ -43,6 +43,7 @@ class FloatingControlOverlay(
     private val livePausedProvider: () -> Boolean,
     private val canPauseLiveProvider: () -> Boolean,
     private val stateProvider: () -> Triple<Boolean, Boolean, Boolean>,
+    private val screenRecordingArmedProvider: () -> Boolean,
     private val connectingProvider: () -> Boolean,
     private val audioVolumeProvider: () -> Triple<Float, Float, Float>,
     private val onMicVolumeChange: (Float) -> Unit,
@@ -420,7 +421,12 @@ class FloatingControlOverlay(
         }
         toolbar.setOnClickListener { showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED) }
         quickPauseButton.setOnClickListener {
-            if (livePausedProvider()) onResumeLive() else onPauseLive()
+            val (recording, paused, streaming) = stateProvider()
+            when {
+                screenRecordingArmedProvider() -> onStartRecording()
+                recording -> if (paused) onResume() else onPause()
+                streaming -> if (livePausedProvider()) onResumeLive() else onPauseLive()
+            }
             refresh()
         }
         quickToolsButton.setOnClickListener {
@@ -624,10 +630,23 @@ class FloatingControlOverlay(
         elapsedLabel.text = elapsed
 
         livePauseButton.text = if (livePaused) "Retomar transmissão" else "Pausar transmissão"
-        quickPauseButton.text = if (livePaused) "▶" else "Ⅱ"
-        quickPauseButton.contentDescription = livePauseButton.text
-        quickPauseButton.setTextColor(if (livePaused) 0xFF42D392.toInt() else 0xFFFF5964.toInt())
-        quickPauseButton.isEnabled = streaming && canPauseLive
+        val screenArmed = screenRecordingArmedProvider()
+        quickPauseButton.text = when {
+            screenArmed -> "▶"
+            recording && paused -> "▶"
+            recording -> "Ⅱ"
+            livePaused -> "▶"
+            else -> "Ⅱ"
+        }
+        quickPauseButton.contentDescription = when {
+            screenArmed -> "Iniciar gravação de tela"
+            recording && paused -> "Retomar gravação local"
+            recording -> "Pausar gravação local"
+            livePaused -> "Retomar transmissão"
+            else -> "Pausar transmissão"
+        }
+        quickPauseButton.setTextColor(if (screenArmed || paused || livePaused) 0xFF42D392.toInt() else 0xFFFF5964.toInt())
+        quickPauseButton.isEnabled = screenArmed || recording || (streaming && canPauseLive)
         quickPauseButton.alpha = if (quickPauseButton.isEnabled) 1f else 0.45f
         settingsLivePauseButton.text = livePauseButton.text
         settingsLivePauseButton.isEnabled = streaming && canPauseLive
