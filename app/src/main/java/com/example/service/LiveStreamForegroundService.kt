@@ -115,6 +115,14 @@ class LiveStreamForegroundService : Service() {
             pendingStart = null
             stopSelf(startId)
             return START_NOT_STICKY
+        } catch (error: RuntimeException) {
+            StartupFailureRecorder.recordException("SERVICE_START_RUNTIME_EXCEPTION", "Falha inesperada ao ativar o serviço em primeiro plano", error)
+            StartupFailureRecorder.finish("foreground_service_runtime_exception")
+            Log.e(TAG, "Unexpected foreground service startup failure", error)
+            pendingStart?.complete(false)
+            pendingStart = null
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
         return START_STICKY
     }
@@ -363,6 +371,9 @@ class LiveStreamForegroundService : Service() {
         }
 
         fun start(context: Context, title: String, formatLabel: String, screenCapture: Boolean = false): Deferred<Boolean> {
+            val operation = if (screenCapture) "screen_capture" else "camera_stream"
+            StartupFailureRecorder.beginIfInactive(operation)
+            StartupFailureRecorder.stage("foreground_service_launch_requested screenCapture=$screenCapture")
             val intent = Intent(context, LiveStreamForegroundService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_TITLE, title)
@@ -371,10 +382,22 @@ class LiveStreamForegroundService : Service() {
             }
             val completion = CompletableDeferred<Boolean>()
             pendingStart = completion
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                StartupFailureRecorder.stage("foreground_service_launch_dispatched")
+            } catch (error: RuntimeException) {
+                StartupFailureRecorder.recordException(
+                    "FOREGROUND_SERVICE_LAUNCH_REJECTED",
+                    "O Android recusou a solicitação de iniciar o serviço em primeiro plano",
+                    error
+                )
+                StartupFailureRecorder.finish("foreground_service_launch_rejected")
+                pendingStart = null
+                completion.complete(false)
             }
             return completion
         }
