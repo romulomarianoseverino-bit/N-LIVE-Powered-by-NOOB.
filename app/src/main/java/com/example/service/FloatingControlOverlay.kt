@@ -182,8 +182,7 @@ class FloatingControlOverlay(
         // Keep the tools panel inside the visible phone area; the old nearly-full
         // screen height was added below the floating bar and got clipped.
         layoutParams = LinearLayout.LayoutParams(
-            minOf((context.resources.displayMetrics.heightPixels * 0.55f).toInt(), dp(520)).coerceAtLeast(dp(220)),
-            -1
+            minOf((context.resources.displayMetrics.heightPixels * 0.50f).toInt(), dp(480)).coerceAtLeast(dp(220))
         ).apply { topMargin = dp(8) }
         addView(settingsPanel)
         visibility = View.GONE
