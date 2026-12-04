@@ -366,31 +366,22 @@ class FloatingControlOverlay(
             refresh()
         }))
         settingsStatus.apply {
-            visibility = View.VISIBLE
+            visibility = View.GONE
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = rounded(0xFF242830.toInt(), 12)
         }
-        settingsPanel.addView(settingsStatus)
-        settingsPanel.addView(panelActionLabel("CONTROLES DA LIVE"))
-        settingsLivePauseButton.setOnClickListener {
-            if (livePausedProvider()) onResumeLive() else onPauseLive()
-            refresh()
-        }
-        settingsStopLiveButton.text = "Encerrar transmissão"
-        settingsStopLiveButton.setOnClickListener { onStopLive() }
-        settingsPanel.addView(settingsLivePauseButton)
-        settingsPanel.addView(settingsStopLiveButton)
-        settingsPanel.addView(panelActionLabel("GRAVAÇÃO LOCAL"))
-        settingsPanel.addView(settingsRecordButton)
-        settingsPanel.addView(settingsLocalPauseButton)
-        settingsPanel.addView(settingsStopRecordingButton)
         shareLiveButton.text = "Compartilhar minha Live"
-        shareLiveButton.background = rounded(0xFFFF7A18.toInt(), 18)
-        shareLiveButton.setTextColor(Color.WHITE)
-        shareLiveButton.textSize = 14f
+        shareLiveButton.background = GradientDrawable().apply {
+            setColor(0xFF302319.toInt())
+            setStroke(dp(1), 0xFF9B5425.toInt())
+            cornerRadius = dp(28).toFloat()
+        }
+        shareLiveButton.setTextColor(0xFFFFA45B.toInt())
+        shareLiveButton.textSize = 15f
         shareLiveButton.setPadding(dp(14), dp(15), dp(14), dp(15))
         shareLiveButton.setOnClickListener { onShareLive() }
         settingsPanel.addView(shareLiveButton)
+
         diagnosticsButton.text = "Ver detalhes do diagnóstico"
         diagnosticsShareButton.text = "Compartilhar relatório técnico"
         diagnosticsShareButton.visibility = View.GONE
