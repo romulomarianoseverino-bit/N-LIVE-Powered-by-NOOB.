@@ -242,7 +242,7 @@ class FloatingControlOverlay(
     private val quickStopButton = quickCircleButton("■", "Encerrar transmissão").apply {
         setTextColor(0xFFFF4351.toInt())
     }
-    private val quickBrushButton = quickCircleButton("●", "Abrir ferramentas de escova")
+    private val quickBrushButton = quickCircleButton("🖌", "Abrir ferramentas de escova")
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -762,7 +762,7 @@ class FloatingControlOverlay(
 
     private fun quickCircleButton(glyph: String, description: String) = TextView(context).apply {
         text = glyph
-        textSize = 22f
+        textSize = 38f
         gravity = Gravity.CENTER
         setTextColor(0xFFFF7A18.toInt())
         background = GradientDrawable().apply {
