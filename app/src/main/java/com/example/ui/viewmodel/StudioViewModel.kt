@@ -289,6 +289,23 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val format = _selectedFormat.value
+
+                // Android 14+ restricts microphone foreground services to a visible app
+                // while the microphone permission is in-use. Start the capture service
+                // immediately from the user's screen-capture consent flow, before any
+                // repository/network suspension can leave the activity in the background.
+                StartupFailureRecorder.stage("broadcast_foreground_service_start_before_repository")
+                val foregroundReady = LiveStreamForegroundService.start(
+                    app,
+                    "Preparando transmissão N LIVE",
+                    format.shortLabel,
+                    screenCapture = true
+                ).await()
+                StartupFailureRecorder.stage("broadcast_foreground_service_result=$foregroundReady")
+                check(foregroundReady) {
+                    "O Android recusou o serviço de captura. Verifique a permissão de microfone e tente novamente com o N LIVE aberto."
+                }
+
                 val created = repo.createLocalOrYouTubeBroadcast(
                     format = format,
                     title = title,
@@ -298,6 +315,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     thumbnailUri = thumbnailUri
                 )
                 if (created.lifecycleState == StreamLifecycleState.ERROR.name) {
+                    LiveStreamForegroundService.stop(app)
                     StartupFailureRecorder.finish("broadcast_session_creation_failed")
                     _activeSession.value = created
                     postFeedback("O YouTube não conseguiu preparar a transmissão. Nenhuma live foi iniciada; consulte os registros de diagnóstico.")
@@ -310,9 +328,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
                 Log.i(DIAGNOSTIC_TAG, "Preparing live service sessionId=${created.id} format=${format.shortLabel} hasIngestUrl=${!created.ingestUrl.isNullOrBlank()}")
                 StartupFailureRecorder.stage("broadcast_session_created")
-                val foregroundReady = LiveStreamForegroundService.start(app, created.title, format.shortLabel, screenCapture = true).await()
-                StartupFailureRecorder.stage("broadcast_foreground_service_result=$foregroundReady")
-                check(foregroundReady) { "O Android não permitiu iniciar o serviço de captura de tela em primeiro plano." }
+                StartupFailureRecorder.stage("broadcast_foreground_service_already_active")
 
                 val prefs = preferences.value
                 liveStreamEngine.updateAudioMix(prefs.micVolume)
