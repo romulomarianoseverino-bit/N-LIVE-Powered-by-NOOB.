@@ -111,15 +111,28 @@ internal class MicrophoneAwareMixAudioSource(
 
         override fun read(): Frame? {
             val micRecord = audioRecord ?: return null
-            val deviceRecord = audioRecordDevice ?: return null
             val micSize = micRecord.read(pcmBuffer, 0, pcmBuffer.size)
-            if (micSize < 0) return null
+            if (micSize <= 0) return null
 
             // The VAD meter receives microphone PCM before internal/game audio is mixed in.
             onMicrophoneRms(PcmAudioMetrics.rms16Le(pcmBuffer, micSize))
 
-            val internalSize = deviceRecord.read(pcmBufferDevice, 0, pcmBufferDevice.size)
-            if (internalSize < 0) return null
+            // Playback capture can be unavailable for protected apps or can briefly fail.
+            // Start every frame with silence so a missing/short device read never reuses
+            // stale PCM and never causes the microphone track to be dropped.
+            pcmBufferDevice.fill(0)
+            val deviceReadSize = minOf(micSize, pcmBufferDevice.size) and -2
+            val deviceRecord = audioRecordDevice
+            if (deviceRecord != null && deviceReadSize > 0) {
+                val internalSize = runCatching {
+                    deviceRecord.read(pcmBufferDevice, 0, deviceReadSize)
+                }.getOrDefault(-1)
+                if (internalSize <= 0) {
+                    pcmBufferDevice.fill(0)
+                } else if (internalSize < pcmBufferDevice.size) {
+                    pcmBufferDevice.fill(0, internalSize.coerceAtMost(pcmBufferDevice.size), pcmBufferDevice.size)
+                }
+            }
             if (!PcmAudioMetrics.mix16Le(
                     pcmBuffer, pcmBufferDevice, microphoneVolume, internalVolume, pcmBufferMix
                 )
