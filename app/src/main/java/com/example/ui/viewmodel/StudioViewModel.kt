@@ -402,7 +402,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (startRequestInProgress || _activeSession.value?.lifecycleState == StreamLifecycleState.PREPARING.name ||
-            _activeSession.value?.lifecycleState == StreamLifecycleState.LIVE.name || liveStreamEngine.state.value.isRecordingLocal) {
+            _activeSession.value?.lifecycleState == StreamLifecycleState.LIVE.name || liveStreamEngine.state.value.isRecordingLocal || liveStreamEngine.state.value.isScreenRecordingArmed) {
             postFeedback("Encerre a transmissão ou gravação atual antes de iniciar outra captura.")
             return
         }
@@ -415,17 +415,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 val foregroundReady = LiveStreamForegroundService.start(app, "Gravação de tela do N LIVE", format.shortLabel, screenCapture = true).await()
                 StartupFailureRecorder.stage("recording_foreground_service_result=$foregroundReady")
                 check(foregroundReady) { "O Android não permitiu iniciar o serviço de gravação em primeiro plano." }
-                postFeedback("A gravação começa em 3...")
-                delay(1_000L)
-                postFeedback("A gravação começa em 2...")
-                delay(1_000L)
-                postFeedback("A gravação começa em 1...")
-                delay(1_000L)
-                audioEngine.setLiveCaptureActive(true)
                 liveStreamEngine.updateAudioMix(preferences.value.micVolume)
-                val recordingPath = liveStreamEngine.startScreenRecordingOnly(format, System.currentTimeMillis(), resultCode, screenCaptureData)
-                check(!recordingPath.isNullOrBlank()) { liveStreamEngine.state.value.connectionMessage }
-                postFeedback("Gravação iniciada. Ao parar, o vídeo será publicado em Vídeos > Movies > N LIVE.")
+                val prepared = liveStreamEngine.prepareScreenRecordingOnly(
+                    format = format,
+                    sessionId = System.currentTimeMillis(),
+                    resultCode = resultCode,
+                    resultData = screenCaptureData
+                )
+                check(prepared) { liveStreamEngine.state.value.connectionMessage }
+                postFeedback("Captura preparada. A bolinha está pronta. Toque no botão central para iniciar a contagem 3, 2, 1 e começar a gravar.")
             } catch (error: Exception) {
                 StartupFailureRecorder.recordException("VIEWMODEL_SCREEN_RECORDING_EXCEPTION", "Falha no fluxo de início da gravação", error)
                 StartupFailureRecorder.finish("screen_recording_failed")
@@ -439,6 +437,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun stopScreenRecording() {
+        val current = liveStreamEngine.state.value
+        if (current.isScreenRecordingArmed && !current.isRecordingLocal) {
+            liveStreamEngine.cancelPreparedScreenRecordingOnly()
+            audioEngine.setLiveCaptureActive(false)
+            LiveStreamForegroundService.stop(app)
+            postFeedback("Preparação cancelada. Nenhuma gravação foi iniciada.")
+            return
+        }
         val savedPath = liveStreamEngine.stopScreenRecordingOnly()
         audioEngine.setLiveCaptureActive(false)
         LiveStreamForegroundService.stop(app)
