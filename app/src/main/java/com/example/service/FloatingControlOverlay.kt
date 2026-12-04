@@ -502,29 +502,31 @@ class FloatingControlOverlay(
             expandedBottomRow.visibility = View.GONE
             toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
         } else if (page == Page.MAIN) {
-            toolbar.background = rounded(0xE6101217.toInt(), 30)
-            toolbar.setPadding(dp(12), dp(12), dp(12), dp(12))
+            // Compact landscape panel: preserve the reference arrangement while
+            // reducing visual weight and leaving more of the game visible.
+            toolbar.background = rounded(0xD9101217.toInt(), 22)
+            toolbar.setPadding(dp(10), dp(8), dp(10), dp(8))
             expandedBottomRow.visibility = View.VISIBLE
 
-            // Upper row: pause | large channel logo with timer | tools.
-            val sideSize = dp(84)
-            val centerSize = dp(112)
+            // Upper row: pause | channel logo with timer | tools.
+            val sideSize = dp(62)
+            val centerSize = dp(84)
             expandedTopRow.addView(quickPauseButton, LinearLayout.LayoutParams(sideSize, sideSize).apply {
-                marginEnd = dp(12)
+                marginEnd = dp(8)
             })
             expandedTopRow.addView(profileBubble, LinearLayout.LayoutParams(centerSize, centerSize))
             expandedTopRow.addView(quickToolsButton, LinearLayout.LayoutParams(sideSize, sideSize).apply {
-                marginStart = dp(12)
+                marginStart = dp(8)
             })
             toolbar.addView(expandedTopRow)
 
-            // Lower row: stop live | brush, positioned beneath the main three controls.
-            expandedBottomRow.setPadding(0, dp(16), 0, dp(2))
-            expandedBottomRow.addView(quickStopButton, LinearLayout.LayoutParams(dp(84), dp(84)).apply {
-                marginEnd = dp(24)
+            // Lower row: stop live | brush, centered beneath the upper row.
+            expandedBottomRow.setPadding(0, dp(8), 0, dp(2))
+            expandedBottomRow.addView(quickStopButton, LinearLayout.LayoutParams(dp(62), dp(62)).apply {
+                marginEnd = dp(18)
             })
-            expandedBottomRow.addView(quickBrushButton, LinearLayout.LayoutParams(dp(84), dp(84)).apply {
-                marginStart = dp(24)
+            expandedBottomRow.addView(quickBrushButton, LinearLayout.LayoutParams(dp(62), dp(62)).apply {
+                marginStart = dp(18)
             })
             toolbar.addView(expandedBottomRow)
         } else {
@@ -762,7 +764,7 @@ class FloatingControlOverlay(
 
     private fun quickCircleButton(glyph: String, description: String) = TextView(context).apply {
         text = glyph
-        textSize = 38f
+        textSize = 28f
         gravity = Gravity.CENTER
         setTextColor(0xFFFF7A18.toInt())
         background = GradientDrawable().apply {
