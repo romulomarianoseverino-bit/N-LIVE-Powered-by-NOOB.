@@ -276,7 +276,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 ).apply {
                     microphoneVolume = configuredMicrophoneGain
                     // MediaPlayer is the sole music gain stage; do not attenuate playback twice.
-                    internalVolume = 1f
+                    internalVolume = configuredInternalAudioGain
                     setAudioEffect(object : CustomAudioEffect() {
                         override fun process(pcmBuffer: ByteArray): ByteArray =
                             liveAudioLimiter.process(pcmBuffer)
