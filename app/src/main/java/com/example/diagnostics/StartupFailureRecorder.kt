@@ -1,5 +1,6 @@
 package com.example.diagnostics
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.Process
@@ -26,6 +27,7 @@ object StartupFailureRecorder {
     fun initialize(context: Context) {
         if (appContext != null) return
         appContext = context.applicationContext
+        recordPreviousProcessExit(context.applicationContext)
         val file = traceFile()
         val previous = runCatching { file.readText(Charsets.UTF_8) }.getOrDefault("")
         val lastBegin = previous.lastIndexOf("OPERATION_BEGIN")
@@ -96,9 +98,32 @@ object StartupFailureRecorder {
             .getOrDefault("Nenhum rastreamento de inicialização foi registrado.")
     }
 
+    /**
+     * Android can terminate the process without delivering a Java/Kotlin exception.
+     * Preserve the OS-reported reason so the next diagnostic report has useful evidence.
+     */
+    private fun recordPreviousProcessExit(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        runCatching {
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 5)
+            exits.firstOrNull()?.let { info ->
+                append(
+                    "ANDROID_PREVIOUS_PROCESS_EXIT",
+                    "reason=${info.reason}; status=${info.status}; timestamp=${info.timestamp}; " +
+                        "importance=${info.importance}; process=${info.processName}; " +
+                        "description=${info.description?.take(500) ?: "sem descrição"}"
+                )
+            }
+        }.onFailure {
+            append("ANDROID_EXIT_INFO_UNAVAILABLE", it.javaClass.simpleName + ": " + (it.message ?: "sem detalhe"))
+        }
+    }
+
     @Synchronized
     private fun append(kind: String, message: String) {
-        val file = traceFile()
+        val context = appContext ?: return
+        val file = File(context.filesDir, "diagnostics/$FILE_NAME")
         runCatching {
             file.parentFile?.mkdirs()
             file.appendText(
