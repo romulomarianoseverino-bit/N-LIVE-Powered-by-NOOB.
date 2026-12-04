@@ -441,7 +441,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
         val mixedSource = screenMixAudioSource
         if (mixedSource != null) {
             mixedSource.microphoneVolume = if (paused) 0f else configuredMicrophoneGain
-            mixedSource.internalVolume = if (paused) 0f else 1f
+            mixedSource.internalVolume = if (paused) 0f else configuredInternalAudioGain
             return
         }
 
