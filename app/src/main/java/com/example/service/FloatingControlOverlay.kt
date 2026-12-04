@@ -191,7 +191,7 @@ class FloatingControlOverlay(
     }
     private val closeSettingsButton = actionText("×", 27f).apply {
         layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
-        setOnClickListener { showPage(Page.MAIN) }
+        setOnClickListener { showPage(Page.CLOSED) }
     }
 
     private val livePauseButton = panelActionButton()
@@ -283,8 +283,18 @@ class FloatingControlOverlay(
         }
         settingsTitle.text = "Ferramentas"
         settingsPanel.addView(settingsHeader)
-        settingsPanel.addView(infoCard("Captura de tela", "Fonte principal da transmissão. A captura permanece ativa enquanto a live está transmitindo; não é um botão decorativo de alternância."))
-        settingsPanel.addView(panelActionLabel("CONFIGURAÇÕES DE CONTROLES"))
+        settingsPanel.addView(panelActionLabel("FONTES E FERRAMENTAS"))
+        val toolsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, dp(10))
+        }
+        toolsRow.addView(toolTile("▣", "Captura de tela", true, null), LinearLayout.LayoutParams(0, -2, 1f))
+        toolsRow.addView(toolTile("◉", "Câmera facial", false, null), LinearLayout.LayoutParams(0, -2, 1f))
+        toolsRow.addView(toolTile("✎", "Pincel", false, null), LinearLayout.LayoutParams(0, -2, 1f))
+        settingsPanel.addView(toolsRow)
+        settingsPanel.addView(infoCard("Captura de tela ativa", "A tela do celular é a fonte principal da transmissão. A captura permanece ativa durante a live."))
+        settingsPanel.addView(panelActionLabel("ÁUDIO"))
         settingsPanel.addView(volumeStepper("DEFINIÇÕES DE ÁUDIO · MICROFONE", micVolumeLabel, { delta ->
             val current = audioVolumeProvider().first
             onMicVolumeChange((current + delta).coerceIn(0f, 1.2f))
@@ -295,9 +305,14 @@ class FloatingControlOverlay(
             onMusicVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
         }))
-        settingsPanel.addView(infoCard("Público e comentários", "Essas opções dependem da integração com a API do YouTube. Não são exibidas como botões ativos enquanto essa integração não estiver disponível."))
-        settingsPanel.addView(settingsStatus.apply { visibility = View.GONE })
-        settingsPanel.addView(panelActionLabel("AÇÕES DA TRANSMISSÃO"))
+        settingsPanel.addView(infoCard("Público e comentários", "Os dados reais de espectadores e o chat serão exibidos aqui quando recebidos da integração com o YouTube."))
+        settingsStatus.apply {
+            visibility = View.VISIBLE
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = rounded(0xFFEDEFF3.toInt(), 12)
+        }
+        settingsPanel.addView(settingsStatus)
+        settingsPanel.addView(panelActionLabel("CONTROLES DA LIVE"))
         settingsLivePauseButton.setOnClickListener {
             if (livePausedProvider()) onResumeLive() else onPauseLive()
             refresh()
@@ -306,28 +321,28 @@ class FloatingControlOverlay(
         settingsStopLiveButton.setOnClickListener { onStopLive() }
         settingsPanel.addView(settingsLivePauseButton)
         settingsPanel.addView(settingsStopLiveButton)
+        settingsPanel.addView(panelActionLabel("GRAVAÇÃO LOCAL"))
+        settingsPanel.addView(recordButton)
+        settingsPanel.addView(localPauseButton)
+        settingsPanel.addView(stopRecordingButton)
         shareLiveButton.text = "Compartilhar minha Live"
+        shareLiveButton.background = rounded(0xFFFF7A18.toInt(), 18)
+        shareLiveButton.setTextColor(Color.WHITE)
+        shareLiveButton.textSize = 14f
+        shareLiveButton.setPadding(dp(14), dp(15), dp(14), dp(15))
         shareLiveButton.setOnClickListener { onShareLive() }
         settingsPanel.addView(shareLiveButton)
         settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
         settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto o vídeo enviado é ocultado e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
-        settingsPanel.addView(panelActionLabel("DIAGNÓSTICO TÉCNICO — FERRAMENTA TEMPORÁRIA"))
-        settingsPanel.addView(infoCard("Supervisão provisória", "Ferramenta temporária para investigar falhas durante os testes. Não faz parte dos recursos permanentes da versão final do N LIVE."))
-        settingsPanel.addView(diagnosticsStatus)
-        settingsPanel.addView(diagnosticsDetail)
         diagnosticsButton.text = "Ver detalhes do diagnóstico"
-        settingsPanel.addView(diagnosticsButton)
         diagnosticsShareButton.text = "Compartilhar relatório técnico"
         diagnosticsShareButton.visibility = View.GONE
-        settingsPanel.addView(diagnosticsShareButton)
         diagnosticsButton.setOnClickListener { onShowDiagnostics() }
         diagnosticsShareButton.setOnClickListener { onShareDiagnostics() }
         diagnosticsButton.setOnLongClickListener { onShareDiagnostics(); true }
-        settingsPanel.addView(panelActionLabel("CONTAGEM DE ESPECTADORES"))
-        settingsPanel.addView(infoCard("Não fornecida pelo serviço", "O indicador ficará como — enquanto o app não receber esse dado do YouTube."))
 
-        profileBubble.setOnClickListener { showPage(if (page == Page.MAIN) Page.CLOSED else Page.MAIN) }
-        toolbar.setOnClickListener { showPage(if (page == Page.MAIN) Page.CLOSED else Page.MAIN) }
+        profileBubble.setOnClickListener { showPage(if (page == Page.CLOSED) Page.SETTINGS else Page.CLOSED) }
+        toolbar.setOnClickListener { showPage(if (page == Page.CLOSED) Page.SETTINGS else Page.CLOSED) }
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         recordButton.setOnClickListener {
             onStartRecording()
@@ -385,17 +400,10 @@ class FloatingControlOverlay(
 
     private fun showPage(next: Page) {
         page = next
-        panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
+        panel.visibility = View.GONE
         settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
         toolbar.removeAllViews()
-        if (page == Page.MAIN) {
-            toolbar.addView(quickPauseButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(6) })
-            toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
-            toolbar.addView(quickToolsButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
-            toolbar.addView(quickStopButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
-        } else {
-            toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
-        }
+        toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
         if (attached) root.post { keepWindowOnScreen() }
     }
 
