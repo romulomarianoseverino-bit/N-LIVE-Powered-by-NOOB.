@@ -50,6 +50,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     private var screenProjectionCallback: MediaProjection.Callback? = null
     private var screenMixAudioSource: MicrophoneAwareMixAudioSource? = null
     @Volatile private var configuredMicrophoneGain = 0.9f
+    @Volatile private var configuredInternalAudioGain = 1f
     private val liveAudioLimiter = PcmPeakLimiter(ceiling = 0.92f)
     private var attachedView: OpenGlView? = null
 
@@ -67,8 +68,19 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
                 val paused = _state.value.isLivePaused
                 source.microphoneVolume = if (paused) 0f else configuredMicrophoneGain
                 // Music gain is applied once by AudioStudioEngine before playback capture.
-                source.internalVolume = if (paused) 0f else 1f
+                source.internalVolume = if (paused) 0f else configuredInternalAudioGain
             }.onFailure { Log.w(TAG, "Could not update live audio mix gain", it) }
+        }
+    }
+
+    fun currentInternalAudioVolume(): Float = configuredInternalAudioGain
+
+    fun updateInternalAudioVolume(gain: Float) {
+        configuredInternalAudioGain = gain.coerceIn(0f, 1f)
+        screenMixAudioSource?.let { source ->
+            runCatching {
+                source.internalVolume = if (_state.value.isLivePaused) 0f else configuredInternalAudioGain
+            }.onFailure { Log.w(TAG, "Could not update internal audio gain", it) }
         }
     }
 
