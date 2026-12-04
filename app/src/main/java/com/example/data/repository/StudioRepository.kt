@@ -383,8 +383,39 @@ class StudioRepository(
         val format = runCatching { StreamFormat.valueOf(session.format) }.getOrDefault(StreamFormat.HORIZONTAL_16_9)
         body.items.forEach { item ->
             val snippet = item.snippet
-            val text = snippet?.displayMessage ?: snippet?.textMessageDetails?.messageText ?: ""
+            val type = snippet?.type.orEmpty()
+            val displayText = snippet?.displayMessage
+                ?: snippet?.textMessageDetails?.messageText
+                ?: ""
             val author = item.authorDetails?.displayName ?: "Espectador"
+            val eventDetails = when (type) {
+                "superChatEvent" -> snippet?.superChatDetails?.let { details ->
+                    listOfNotNull(details.amountDisplayString, details.userComment?.takeIf { it.isNotBlank() }).joinToString(" — ")
+                }.orEmpty()
+                "superStickerEvent" -> snippet?.superStickerDetails?.let { details ->
+                    listOfNotNull(details.amountDisplayString, details.altText?.takeIf { it.isNotBlank() }).joinToString(" — ")
+                }.orEmpty()
+                "newSponsorEvent" -> snippet?.newSponsorDetails?.memberLevelName?.let { "Nível: $it" }.orEmpty()
+                "memberMilestoneChatEvent" -> snippet?.memberMilestoneChatDetails?.let { details ->
+                    listOfNotNull(
+                        details.memberLevelName?.let { "Nível: $it" },
+                        details.memberMonth?.let { "$it meses como membro" },
+                        details.userComment?.takeIf { it.isNotBlank() }
+                    ).joinToString(" — ")
+                }.orEmpty()
+                "membershipGiftingEvent" -> snippet?.membershipGiftingDetails?.let { details ->
+                    listOfNotNull(
+                        details.giftMembershipsCount?.let { "$it presente(s) de membro" },
+                        details.giftMembershipsLevelName?.let { "Nível: $it" }
+                    ).joinToString(" — ")
+                }.orEmpty()
+                "giftMembershipReceivedEvent" -> snippet?.giftMembershipReceivedDetails?.memberLevelName?.let { "Presente recebido — nível: $it" }.orEmpty()
+                "fanFundingEvent" -> snippet?.fanFundingEventDetails?.let { details ->
+                    listOfNotNull(details.amountDisplayString, details.userComment?.takeIf { it.isNotBlank() }).joinToString(" — ")
+                }.orEmpty()
+                else -> ""
+            }
+            val messageText = displayText.ifBlank { eventDetails.ifBlank { type } }
             val isNewMessage = !dao.messageExists(item.id)
             ingestChatMessage(
                 messageId = item.id,
@@ -395,21 +426,18 @@ class StudioRepository(
                 isOwner = item.authorDetails?.isChatOwner == true,
                 isModerator = item.authorDetails?.isChatModerator == true,
                 isSponsor = item.authorDetails?.isChatSponsor == true,
-                text = text.ifBlank { snippet?.type.orEmpty() },
+                text = messageText,
                 youtubeModerationState = null,
                 youtubePublishedAt = snippet?.publishedAt.orEmpty()
             )
 
-            // YouTube sends paid messages and membership events as typed live-chat items.
-            // Notify only on first ingestion so page-token retries never duplicate alerts.
-            val eventTitle = when (snippet?.type) {
+            val eventTitle = when (type) {
                 "superChatEvent" -> "Super Chat recebido"
                 "superStickerEvent" -> "Super Sticker recebido"
                 "newSponsorEvent" -> "Novo membro do canal"
                 "memberMilestoneChatEvent" -> "Mensagem de membro"
                 "membershipGiftingEvent" -> "Presentes de membros"
                 "giftMembershipReceivedEvent" -> "Presente de membro recebido"
-                "membershipGiftRedemptionEvent" -> "Presente de membro resgatado"
                 "fanFundingEvent" -> "Apoio recebido"
                 else -> null
             }
@@ -417,7 +445,10 @@ class StudioRepository(
                 LiveStreamForegroundService.postChatOrMomentAlert(
                     context = context,
                     title = eventTitle,
-                    body = text.ifBlank { author },
+                    body = listOf(author, eventDetails.ifBlank { messageText })
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString(" — "),
                     notificationId = item.id.hashCode() and 0x7fffffff
                 )
             }
