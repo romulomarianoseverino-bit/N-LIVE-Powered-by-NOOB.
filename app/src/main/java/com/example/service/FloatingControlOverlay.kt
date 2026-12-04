@@ -171,12 +171,20 @@ class FloatingControlOverlay(
     }
 
     private val panel = createPanel()
-    private val settingsPanel = createPanel().apply { visibility = View.VISIBLE }
+    private val settingsPanel = createPanel().apply {
+        visibility = View.VISIBLE
+        background = rounded(0xFFF4F5F7.toInt(), 20)
+    }
     private val settingsScroll = ScrollView(context).apply {
         isFillViewport = false
-        clipToPadding = false
+        clipToPadding = true
         overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-        layoutParams = LinearLayout.LayoutParams(-1, (context.resources.displayMetrics.heightPixels - dp(190)).coerceAtLeast(dp(260)))
+        // Keep the tools panel inside the visible phone area; the old nearly-full
+        // screen height was added below the floating bar and got clipped.
+        layoutParams = LinearLayout.LayoutParams(
+            minOf((context.resources.displayMetrics.heightPixels * 0.55f).toInt(), dp(520)).coerceAtLeast(dp(220)),
+            -1
+        ).apply { topMargin = dp(8) }
         addView(settingsPanel)
         visibility = View.GONE
     }
@@ -280,6 +288,8 @@ class FloatingControlOverlay(
             addView(closeSettingsButton)
         }
         settingsTitle.text = "Ferramentas"
+        settingsTitle.setTextColor(0xFF20242B.toInt())
+        closeSettingsButton.setTextColor(0xFF20242B.toInt())
         settingsPanel.addView(settingsHeader)
         settingsPanel.addView(panelActionLabel("FONTES E FERRAMENTAS"))
         val toolsRow = LinearLayout(context).apply {
@@ -422,19 +432,25 @@ class FloatingControlOverlay(
 
     private fun showPage(next: Page) {
         page = next
-        panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
+        // The old oversized dark "Controles da Live" card is intentionally removed.
+        // The requested compact horizontal control bar is the expanded main state.
+        panel.visibility = View.GONE
         settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
         toolbar.removeAllViews()
         if (page == Page.CLOSED) {
+            toolbar.background = null
+            toolbar.setPadding(0, 0, 0, 0)
             toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
         } else {
-            toolbar.addView(quickPauseButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(9) })
+            toolbar.background = rounded(0xF20D1015.toInt(), 24)
+            toolbar.setPadding(dp(9), dp(5), dp(9), dp(5))
+            toolbar.addView(quickPauseButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(8) })
             toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             toolbar.addView(elapsedLabel, LinearLayout.LayoutParams(dp(54), dp(42)).apply {
-                marginStart = dp(5)
-                marginEnd = dp(5)
+                marginStart = dp(4)
+                marginEnd = dp(4)
             })
-            toolbar.addView(quickToolsButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(5) })
+            toolbar.addView(quickToolsButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(4) })
         }
         if (attached) root.post { keepWindowOnScreen() }
     }
