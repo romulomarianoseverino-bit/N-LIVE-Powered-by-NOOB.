@@ -136,11 +136,11 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
+        // Screen capture does not use the camera. The foreground service's
+        // microphone type requires RECORD_AUDIO to be granted while the app is visible.
         hasCameraMicPermissions =
-            (grants[Manifest.permission.CAMERA] == true ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) &&
-                (grants[Manifest.permission.RECORD_AUDIO] == true ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            grants[Manifest.permission.RECORD_AUDIO] == true ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         hasMicPermission = grants[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }
