@@ -129,8 +129,11 @@ internal class MicrophoneAwareMixAudioSource(
                 }.getOrDefault(-1)
                 if (internalSize <= 0) {
                     pcmBufferDevice.fill(0)
-                } else if (internalSize < pcmBufferDevice.size) {
-                    pcmBufferDevice.fill(0, internalSize.coerceAtMost(pcmBufferDevice.size), pcmBufferDevice.size)
+                } else {
+                    val validInternalBytes = internalSize.coerceIn(0, pcmBufferDevice.size) and -2
+                    if (validInternalBytes < pcmBufferDevice.size) {
+                        pcmBufferDevice.fill(0, validInternalBytes, pcmBufferDevice.size)
+                    }
                 }
             }
             if (!PcmAudioMetrics.mix16Le(
