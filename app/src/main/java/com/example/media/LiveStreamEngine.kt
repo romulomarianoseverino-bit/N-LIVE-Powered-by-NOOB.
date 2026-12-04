@@ -32,6 +32,7 @@ data class LiveStreamTransportState(
     val isConnecting: Boolean = false,
     val isStreaming: Boolean = false,
     val isRecordingLocal: Boolean = false,
+    val isScreenRecordingArmed: Boolean = false,
     val isRecordingPaused: Boolean = false,
     val isLivePaused: Boolean = false,
     val isPauseSupported: Boolean = false,
@@ -314,52 +315,123 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     /** Records the Android screen locally without starting an RTMP/YouTube broadcast. */
-    fun startScreenRecordingOnly(format: StreamFormat, sessionId: Long, resultCode: Int, resultData: Intent): String? {
+    /**
+     * Requests and prepares screen capture without recording yet. The floating
+     * bubble starts the actual MP4 only after the user presses its center button.
+     */
+    fun prepareScreenRecordingOnly(format: StreamFormat, sessionId: Long, resultCode: Int, resultData: Intent): Boolean {
         StartupFailureRecorder.beginIfInactive("screen_recording")
-        StartupFailureRecorder.stage("startScreenRecordingOnly_entered")
+        StartupFailureRecorder.stage("prepareScreenRecordingOnly_entered")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
             StartupFailureRecorder.finish("screen_recording_unsupported_api")
             _state.value = _state.value.copy(connectionMessage = "Gravação de tela exige Android 5.0 ou superior")
-            return null
+            return false
         }
-        if (rtmpDisplay?.isStreaming == true || rtmpDisplay?.isRecording == true || _state.value.isRecordingLocal) {
+        if (rtmpDisplay?.isStreaming == true || rtmpDisplay?.isRecording == true ||
+            _state.value.isRecordingLocal || _state.value.isScreenRecordingArmed
+        ) {
             StartupFailureRecorder.finish("screen_recording_already_active")
             _state.value = _state.value.copy(connectionMessage = "Já existe uma captura ou gravação ativa")
-            return null
+            return false
         }
+
         val display = try {
             createScreenStream(resultCode, resultData, format, 5_000)
         } catch (error: Exception) {
             StartupFailureRecorder.recordException("SCREEN_RECORDING_PREPARE_EXCEPTION", "Preparação da gravação de tela", error)
             StartupFailureRecorder.finish("screen_recording_prepare_failed")
             _state.value = _state.value.copy(connectionMessage = "Não foi possível preparar a captura: ${error.localizedMessage ?: "erro desconhecido"}")
-            return null
+            return false
         }
         rtmpDisplay = display
         return runCatching {
             val recDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "recordings")
             check((recDir.exists() || recDir.mkdirs()) && recDir.isDirectory) { "Não foi possível criar a pasta de gravações" }
             val outFile = File(recDir, "screen_${sessionId}_${System.currentTimeMillis()}.mp4")
-            StartupFailureRecorder.stage("screen_recording_file_ready")
-            display.startRecord(outFile.absolutePath) { status ->
+            StartupFailureRecorder.stage("screen_recording_file_prepared")
+            _state.value = _state.value.copy(
+                isPreviewActive = false,
+                isConnecting = false,
+                isStreaming = false,
+                isRecordingLocal = false,
+                isScreenRecordingArmed = true,
+                isRecordingPaused = false,
+                localRecordingPath = outFile.absolutePath,
+                connectionMessage = "Captura preparada. Toque no botão central da bolinha para iniciar."
+            )
+            StartupFailureRecorder.finish("screen_recording_armed_waiting_user")
+            true
+        }.getOrElse { error ->
+            StartupFailureRecorder.recordException("SCREEN_RECORDING_PREPARE_EXCEPTION", "Falha ao preparar o arquivo de gravação", error)
+            StartupFailureRecorder.finish("screen_recording_prepare_failed")
+            releaseScreenStream(display)
+            _state.value = _state.value.copy(
+                isConnecting = false,
+                isStreaming = false,
+                isRecordingLocal = false,
+                isScreenRecordingArmed = false,
+                localRecordingPath = null,
+                connectionMessage = "Não foi possível preparar a gravação: ${error.localizedMessage ?: "erro desconhecido"}"
+            )
+            false
+        }
+    }
+
+    /** Starts the already-authorized capture after the floating bubble is pressed. */
+    fun startPreparedScreenRecordingOnly(): String? {
+        if (!_state.value.isScreenRecordingArmed) return null
+        val display = rtmpDisplay ?: return null
+        val recordingPath = _state.value.localRecordingPath ?: return null
+        return runCatching {
+            display.startRecord(recordingPath) { status ->
                 Log.d(TAG, "Screen-only recording status=$status")
             }
-            StartupFailureRecorder.stage("root_encoder_startRecord_returned isRecording=${display.isRecording}")
+            StartupFailureRecorder.stage("prepared_screen_recording_start_returned isRecording=${display.isRecording}")
             check(display.isRecording) { "O gravador não iniciou" }
-            _state.value = _state.value.copy(isPreviewActive = false, isConnecting = false, isStreaming = false,
-                isRecordingLocal = true, localRecordingPath = outFile.absolutePath,
-                connectionMessage = "Gravação da tela ativa (${format.shortLabel})")
-            StartupFailureRecorder.finish("screen_recording_started")
-            outFile.absolutePath
+            _state.value = _state.value.copy(
+                isScreenRecordingArmed = false,
+                isRecordingLocal = true,
+                isRecordingPaused = false,
+                connectionMessage = "Gravação da tela ativa"
+            )
+            StartupFailureRecorder.finish("screen_recording_started_from_floating_bubble")
+            recordingPath
         }.getOrElse { error ->
-            StartupFailureRecorder.recordException("SCREEN_RECORDING_START_EXCEPTION", "Falha ao iniciar gravação de tela", error)
+            StartupFailureRecorder.recordException("SCREEN_RECORDING_START_EXCEPTION", "Falha ao iniciar gravação preparada", error)
             StartupFailureRecorder.finish("screen_recording_start_failed")
-            Log.e(TAG, "Screen-only recording start failed: ${error.localizedMessage}", error)
+            Log.e(TAG, "Prepared screen recording start failed: ${error.localizedMessage}", error)
             releaseScreenStream(display)
-            _state.value = _state.value.copy(isConnecting = false, isStreaming = false, isRecordingLocal = false,
-                localRecordingPath = null, connectionMessage = "Não foi possível gravar a tela: ${error.localizedMessage ?: "erro desconhecido"}")
+            File(recordingPath).delete()
+            _state.value = _state.value.copy(
+                isConnecting = false,
+                isStreaming = false,
+                isRecordingLocal = false,
+                isScreenRecordingArmed = false,
+                isRecordingPaused = false,
+                localRecordingPath = null,
+                connectionMessage = "Não foi possível iniciar a gravação: ${error.localizedMessage ?: "erro desconhecido"}"
+            )
             null
         }
+    }
+
+    fun cancelPreparedScreenRecordingOnly(): Boolean {
+        if (!_state.value.isScreenRecordingArmed || _state.value.isRecordingLocal) return false
+        val display = rtmpDisplay
+        val path = _state.value.localRecordingPath
+        if (display != null) releaseScreenStream(display)
+        if (!path.isNullOrBlank()) File(path).delete()
+        _state.value = _state.value.copy(
+            isConnecting = false,
+            isStreaming = false,
+            isRecordingLocal = false,
+            isScreenRecordingArmed = false,
+            isRecordingPaused = false,
+            localRecordingPath = null,
+            connectionMessage = "Preparação da gravação cancelada"
+        )
+        StartupFailureRecorder.finish("screen_recording_preparation_cancelled")
+        return true
     }
 
     fun pauseLocalRecording(): Boolean {
@@ -516,6 +588,10 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
     }
 
     fun stopScreenRecordingOnly(): String? {
+        if (_state.value.isScreenRecordingArmed && !_state.value.isRecordingLocal) {
+            cancelPreparedScreenRecordingOnly()
+            return null
+        }
         val display = rtmpDisplay ?: return null
         val privatePath = _state.value.localRecordingPath
         val stopped = runCatching {
@@ -528,6 +604,7 @@ class LiveStreamEngine(private val context: Context) : ConnectChecker {
             publishScreenRecordingToGallery(privatePath)
         } else null
         _state.value = _state.value.copy(isConnecting = false, isStreaming = false, isRecordingLocal = false,
+            isScreenRecordingArmed = false, isRecordingPaused = false,
             localRecordingPath = null, currentBitrateBps = 0L,
             connectionMessage = if (galleryUri != null) "Vídeo salvo na galeria: Movies/N LIVE" else "Gravação encerrada; verifique a pasta privada do N LIVE")
         return galleryUri
