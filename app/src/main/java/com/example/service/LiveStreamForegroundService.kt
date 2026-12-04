@@ -277,12 +277,21 @@ class LiveStreamForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        StartupFailureRecorder.stage("foreground_service_task_removed")
         Log.w(TAG, "Service onTaskRemoved: task removed; service will remain unless system stops it")
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        StartupFailureRecorder.stage("foreground_service_onDestroy")
         runCatching { diagnostics.stop() }
+            .onFailure {
+                StartupFailureRecorder.recordException(
+                    "DIAGNOSTICS_STOP_FAILED",
+                    "Falha ao encerrar monitor de diagnóstico do serviço",
+                    it
+                )
+            }
         hideFloatingControls()
         serviceScope.cancel()
         Log.w(TAG, "Foreground service destroyed")
