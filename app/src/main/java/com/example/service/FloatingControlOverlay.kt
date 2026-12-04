@@ -44,9 +44,10 @@ class FloatingControlOverlay(
     private val canPauseLiveProvider: () -> Boolean,
     private val stateProvider: () -> Triple<Boolean, Boolean, Boolean>,
     private val connectingProvider: () -> Boolean,
-    private val audioVolumeProvider: () -> Pair<Float, Float>,
+    private val audioVolumeProvider: () -> Triple<Float, Float, Float>,
     private val onMicVolumeChange: (Float) -> Unit,
     private val onMusicVolumeChange: (Float) -> Unit,
+    private val onInternalAudioVolumeChange: (Float) -> Unit,
     private val diagnosticsSummaryProvider: () -> String,
     private val onShowDiagnostics: () -> Unit,
     private val onShareDiagnostics: () -> Unit,
@@ -212,6 +213,7 @@ class FloatingControlOverlay(
     private val settingsStatus = bodyText()
     private val micVolumeLabel = bodyText()
     private val musicVolumeLabel = bodyText()
+    private val internalAudioVolumeLabel = bodyText()
     private val diagnosticsStatus = bodyText()
     private val diagnosticsDetail = bodyText().apply { visibility = View.GONE }
     private val diagnosticsButton = panelActionButton()
@@ -308,6 +310,11 @@ class FloatingControlOverlay(
         settingsPanel.addView(volumeStepper("MÚSICA DO CANAL", musicVolumeLabel, { delta ->
             val current = audioVolumeProvider().second
             onMusicVolumeChange((current + delta).coerceIn(0f, 1f))
+            refresh()
+        }))
+        settingsPanel.addView(volumeStepper("ÁUDIO INTERNO / JOGO", internalAudioVolumeLabel, { delta ->
+            val current = audioVolumeProvider().third
+            onInternalAudioVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
         }))
         settingsPanel.addView(infoCard("Público e comentários", "Os dados reais de espectadores e o chat serão exibidos aqui quando recebidos da integração com o YouTube."))
@@ -510,9 +517,10 @@ class FloatingControlOverlay(
             else 0xFF9AA3AF.toInt()
         )
         viewersLabel.text = "  ◉ —"
-        val (micVolume, musicVolume) = audioVolumeProvider()
+        val (micVolume, musicVolume, internalAudioVolume) = audioVolumeProvider()
         micVolumeLabel.text = "${(micVolume * 100).toInt()}%"
         musicVolumeLabel.text = "${(musicVolume * 100).toInt()}%"
+        internalAudioVolumeLabel.text = "${(internalAudioVolume * 100).toInt()}%"
         stopLiveButton.alpha = if (stopLiveButton.isEnabled) 1f else 0.5f
     }
 
