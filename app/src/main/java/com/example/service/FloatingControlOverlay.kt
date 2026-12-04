@@ -260,6 +260,7 @@ class FloatingControlOverlay(
     private var page = Page.CLOSED
     private var attached = false
     private var liveStartedAtElapsed: Long? = null
+    private var recordingStartedAtElapsed: Long? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -411,7 +412,12 @@ class FloatingControlOverlay(
         diagnosticsShareButton.setOnClickListener { onShareDiagnostics() }
         diagnosticsButton.setOnLongClickListener { onShareDiagnostics(); true }
 
-        profileBubble.setOnClickListener { showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED) }
+        // Attach drag handling to the actual bubble: child touch events do not
+        // reliably bubble to the toolbar container. A tap toggles the panel;
+        // a drag moves the overlay and docks it to the nearest horizontal edge.
+        profileBubble.setOnTouchListener { view, event ->
+            handleBubbleTouch(view, event)
+        }
         toolbar.setOnClickListener { showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED) }
         quickPauseButton.setOnClickListener {
             if (livePausedProvider()) onResumeLive() else onPauseLive()
@@ -597,14 +603,21 @@ class FloatingControlOverlay(
         val connecting = connectingProvider()
         val livePaused = livePausedProvider()
         val canPauseLive = canPauseLiveProvider()
+        val now = SystemClock.elapsedRealtime()
+        if (recording && recordingStartedAtElapsed == null) {
+            recordingStartedAtElapsed = now
+        } else if (!recording) {
+            recordingStartedAtElapsed = null
+        }
         if (streaming && liveStartedAtElapsed == null) {
-            liveStartedAtElapsed = SystemClock.elapsedRealtime()
+            liveStartedAtElapsed = now
         } else if (!streaming) {
             liveStartedAtElapsed = null
         }
 
-        val elapsed = liveStartedAtElapsed?.let {
-            val totalSeconds = ((SystemClock.elapsedRealtime() - it) / 1_000L).coerceAtLeast(0L)
+        val timerStartedAt = recordingStartedAtElapsed ?: liveStartedAtElapsed
+        val elapsed = timerStartedAt?.let {
+            val totalSeconds = ((now - it) / 1_000L).coerceAtLeast(0L)
             "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
         } ?: "00:00"
         timerLabel.text = elapsed
@@ -671,42 +684,61 @@ class FloatingControlOverlay(
         stopLiveButton.alpha = if (stopLiveButton.isEnabled) 1f else 0.5f
     }
 
-    private fun installDrag() {
-        var downX = 0f
-        var downY = 0f
-        var initialX = 0
-        var initialY = 0
-        var moved = false
+    private var dragDownX = 0f
+    private var dragDownY = 0f
+    private var dragInitialX = 0
+    private var dragInitialY = 0
+    private var bubbleMoved = false
+
+    private fun handleBubbleTouch(view: View, event: MotionEvent): Boolean {
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-        toolbar.setOnTouchListener { view, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    initialX = params.x
-                    initialY = params.y
-                    moved = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - downX).toInt()
-                    val dy = (event.rawY - downY).toInt()
-                    if (!moved && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) moved = true
-                    if (moved) {
-                        params.x = initialX + dx
-                        params.y = initialY + dy
-                        keepWindowOnScreen()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) view.performClick()
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> true
-                else -> true
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                dragDownX = event.rawX
+                dragDownY = event.rawY
+                dragInitialX = params.x
+                dragInitialY = params.y
+                bubbleMoved = false
+                return true
             }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (event.rawX - dragDownX).toInt()
+                val dy = (event.rawY - dragDownY).toInt()
+                if (!bubbleMoved && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
+                    bubbleMoved = true
+                }
+                if (bubbleMoved) {
+                    params.x = dragInitialX + dx
+                    params.y = dragInitialY + dy
+                    keepWindowOnScreen()
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (bubbleMoved) {
+                    dockBubbleToNearestEdge()
+                } else {
+                    view.performClick()
+                    showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED)
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> return true
         }
+        return true
+    }
+
+    private fun dockBubbleToNearestEdge() {
+        if (!attached || page != Page.CLOSED) return
+        val metrics = context.resources.displayMetrics
+        val maxX = (metrics.widthPixels - bubbleSize).coerceAtLeast(0)
+        params.x = if (params.x + bubbleSize / 2 < metrics.widthPixels / 2) 0 else maxX
+        keepWindowOnScreen()
+    }
+
+    private fun installDrag() {
+        // Drag is handled directly by profileBubble so taps and movement share
+        // one touch target instead of competing parent/child listeners.
     }
 
     private fun keepWindowOnScreen() {
