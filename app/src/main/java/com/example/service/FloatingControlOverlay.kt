@@ -323,6 +323,11 @@ class FloatingControlOverlay(
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, dp(12))
         })
+        val audioDetails = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(4), 0, dp(4))
+        }
         val audioRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -342,7 +347,9 @@ class FloatingControlOverlay(
                 text = "🎙 " + (audioVolumeProvider().first * 100).toInt() + "%  ›"
                 textSize = 13f
                 setTextColor(0xFFC5CBD3.toInt())
-                setOnClickListener { showAudioControls() }
+                setOnClickListener {
+                    audioDetails.visibility = if (audioDetails.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                }
             })
         }
         controlsCard.addView(audioRow)
@@ -350,21 +357,22 @@ class FloatingControlOverlay(
         controlsCard.addView(settingToggleRow("▢", "Comentários", true))
         settingsPanel.addView(controlsCard)
 
-        settingsPanel.addView(volumeStepper("MICROFONE", micVolumeLabel, { delta ->
+        audioDetails.addView(volumeStepper("MICROFONE", micVolumeLabel, { delta ->
             val current = audioVolumeProvider().first
             onMicVolumeChange((current + delta).coerceIn(0f, 1.2f))
             refresh()
         }))
-        settingsPanel.addView(volumeStepper("MÚSICA DO CANAL", musicVolumeLabel, { delta ->
+        audioDetails.addView(volumeStepper("MÚSICA DO CANAL", musicVolumeLabel, { delta ->
             val current = audioVolumeProvider().second
             onMusicVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
         }))
-        settingsPanel.addView(volumeStepper("ÁUDIO INTERNO / JOGO", internalAudioVolumeLabel, { delta ->
+        audioDetails.addView(volumeStepper("ÁUDIO INTERNO / JOGO", internalAudioVolumeLabel, { delta ->
             val current = audioVolumeProvider().third
             onInternalAudioVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
         }))
+        settingsPanel.addView(audioDetails)
         settingsStatus.apply {
             visibility = View.GONE
             setPadding(dp(12), dp(8), dp(12), dp(8))
