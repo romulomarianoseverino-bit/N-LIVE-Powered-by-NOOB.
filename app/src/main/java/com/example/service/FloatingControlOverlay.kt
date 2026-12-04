@@ -173,7 +173,12 @@ class FloatingControlOverlay(
     private val panel = createPanel()
     private val settingsPanel = createPanel().apply {
         visibility = View.VISIBLE
-        background = rounded(0xFFF4F5F7.toInt(), 20)
+        setPadding(dp(18), dp(18), dp(18), dp(18))
+        background = rounded(0xF21B1E23.toInt(), 28)
+        layoutParams = LinearLayout.LayoutParams(
+            (context.resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(260)),
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
     }
     private val settingsScroll = ScrollView(context).apply {
         isFillViewport = false
@@ -182,7 +187,8 @@ class FloatingControlOverlay(
         // Keep the tools panel inside the visible phone area; the old nearly-full
         // screen height was added below the floating bar and got clipped.
         layoutParams = LinearLayout.LayoutParams(
-            minOf((context.resources.displayMetrics.heightPixels * 0.50f).toInt(), dp(480)).coerceAtLeast(dp(220))
+            (context.resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(260)),
+            minOf((context.resources.displayMetrics.heightPixels * 0.78f).toInt(), dp(720)).coerceAtLeast(dp(360))
         ).apply { topMargin = dp(8) }
         addView(settingsPanel)
         visibility = View.GONE
@@ -222,7 +228,7 @@ class FloatingControlOverlay(
     private val diagnosticsButton = panelActionButton()
     private val diagnosticsShareButton = panelActionButton()
     private val quickPauseButton = quickCircleButton("Ⅱ", "Pausar ou retomar transmissão")
-    private val quickToolsButton = quickCircleButton("⚙", "Abrir ferramentas")
+    private val quickToolsButton = quickCircleButton("⚒", "Abrir ferramentas")
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -290,19 +296,61 @@ class FloatingControlOverlay(
         settingsTitle.setTextColor(0xFF20242B.toInt())
         closeSettingsButton.setTextColor(0xFF20242B.toInt())
         settingsPanel.addView(settingsHeader)
-        settingsPanel.addView(panelActionLabel("FONTES E FERRAMENTAS"))
         val toolsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(5), 0, dp(10))
+            setPadding(0, dp(8), 0, dp(18))
         }
         toolsRow.addView(toolTile("▣", "Captura de tela", true, null), LinearLayout.LayoutParams(0, -2, 1f))
-        toolsRow.addView(toolTile("◉", "Câmera facial", false, null), LinearLayout.LayoutParams(0, -2, 1f))
-        toolsRow.addView(toolTile("✎", "Pincel", false, null), LinearLayout.LayoutParams(0, -2, 1f))
+        toolsRow.addView(toolTile("◎", "Câmera Facial", false, null), LinearLayout.LayoutParams(0, -2, 1f))
+        toolsRow.addView(toolTile("✎", "Escova", false, null), LinearLayout.LayoutParams(0, -2, 1f))
         settingsPanel.addView(toolsRow)
-        settingsPanel.addView(infoCard("Captura de tela ativa", "A tela do celular é a fonte principal da transmissão. A captura permanece ativa durante a live."))
-        settingsPanel.addView(panelActionLabel("ÁUDIO"))
-        settingsPanel.addView(volumeStepper("DEFINIÇÕES DE ÁUDIO · MICROFONE", micVolumeLabel, { delta ->
+
+        val controlsCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply {
+                setColor(0xFF25292F.toInt())
+                setStroke(dp(1), 0xFF4A5059.toInt())
+                cornerRadius = dp(22).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        }
+        controlsCard.addView(TextView(context).apply {
+            text = "Configurações de Controles"
+            setTextColor(0xFFF1F2F4.toInt())
+            textSize = 16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, dp(12))
+        })
+        val audioRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(8))
+            addView(TextView(context).apply {
+                text = "◖))"
+                textSize = 20f
+                setTextColor(0xFF9BA4B0.toInt())
+            })
+            addView(TextView(context).apply {
+                text = "Definições de Áudio"
+                textSize = 14f
+                setTextColor(0xFFE4E7EB.toInt())
+                setPadding(dp(10), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(context).apply {
+                text = "🎙 " + (audioVolumeProvider().first * 100).toInt() + "%  ›"
+                textSize = 13f
+                setTextColor(0xFFC5CBD3.toInt())
+                setOnClickListener { showAudioControls() }
+            })
+        }
+        controlsCard.addView(audioRow)
+        controlsCard.addView(settingToggleRow("♧", "Público", true))
+        controlsCard.addView(settingToggleRow("▢", "Comentários", true))
+        settingsPanel.addView(controlsCard)
+
+        settingsPanel.addView(volumeStepper("MICROFONE", micVolumeLabel, { delta ->
             val current = audioVolumeProvider().first
             onMicVolumeChange((current + delta).coerceIn(0f, 1.2f))
             refresh()
@@ -317,7 +365,6 @@ class FloatingControlOverlay(
             onInternalAudioVolumeChange((current + delta).coerceIn(0f, 1f))
             refresh()
         }))
-        settingsPanel.addView(infoCard("Público e comentários", "O HUD sobre o jogo exibe a contagem real de espectadores simultâneos e as mensagens aprovadas do chat do YouTube."))
         settingsStatus.apply {
             visibility = View.VISIBLE
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -343,8 +390,6 @@ class FloatingControlOverlay(
         shareLiveButton.textSize = 14f
         shareLiveButton.setPadding(dp(14), dp(15), dp(14), dp(15))
         shareLiveButton.setOnClickListener { onShareLive() }
-        settingsPanel.addView(panelActionLabel("PAUSA DA LIVE"))
-        settingsPanel.addView(infoCard("Pausa de conteúdo", "A conexão RTMP permanece ativa enquanto o vídeo enviado é ocultado e o áudio é silenciado. Use Retomar para voltar à captura do jogo."))
         settingsPanel.addView(shareLiveButton)
         diagnosticsButton.text = "Ver detalhes do diagnóstico"
         diagnosticsShareButton.text = "Compartilhar relatório técnico"
@@ -453,6 +498,41 @@ class FloatingControlOverlay(
         }
         if (attached) root.post { keepWindowOnScreen() }
     }
+
+    private fun showAudioControls() {
+        settingsScroll.post { settingsScroll.smoothScrollTo(0, settingsPanel.height) }
+    }
+
+    private fun settingToggleRow(icon: String, label: String, initiallyEnabled: Boolean) =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, dp(5))
+            addView(TextView(context).apply {
+                text = icon
+                textSize = 19f
+                setTextColor(0xFF9BA4B0.toInt())
+            })
+            addView(TextView(context).apply {
+                text = label
+                textSize = 14f
+                setTextColor(0xFFE4E7EB.toInt())
+                setPadding(dp(10), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, dp(36), 1f))
+            val toggle = TextView(context).apply {
+                text = if (initiallyEnabled) "✓" else "○"
+                textSize = 18f
+                gravity = Gravity.CENTER
+                setTextColor(0xFFFFA04A.toInt())
+                background = rounded(0xFF3B3028.toInt(), 8)
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(30))
+            }
+            toggle.setOnClickListener {
+                val enabled = toggle.text != "✓"
+                toggle.text = if (enabled) "✓" else "○"
+            }
+            addView(toggle)
+        }
 
     private fun toggleLocalRecordingPause() {
         val (recording, paused, _) = stateProvider()
