@@ -202,6 +202,11 @@ class FloatingControlOverlay(
     private val stopLiveButton = panelActionButton()
     private val settingsLivePauseButton = panelActionButton()
     private val settingsStopLiveButton = panelActionButton()
+    // Android Views cannot belong to two parents. Keep dedicated controls for
+    // the settings page instead of reusing the main-panel recording buttons.
+    private val settingsRecordButton = panelActionButton()
+    private val settingsLocalPauseButton = panelActionButton()
+    private val settingsStopRecordingButton = panelActionButton()
     private val shareLiveButton = panelActionButton()
     private val statusText = bodyText()
     private val settingsStatus = bodyText()
@@ -322,9 +327,9 @@ class FloatingControlOverlay(
         settingsPanel.addView(settingsLivePauseButton)
         settingsPanel.addView(settingsStopLiveButton)
         settingsPanel.addView(panelActionLabel("GRAVAÇÃO LOCAL"))
-        settingsPanel.addView(recordButton)
-        settingsPanel.addView(localPauseButton)
-        settingsPanel.addView(stopRecordingButton)
+        settingsPanel.addView(settingsRecordButton)
+        settingsPanel.addView(settingsLocalPauseButton)
+        settingsPanel.addView(settingsStopRecordingButton)
         shareLiveButton.text = "Compartilhar minha Live"
         shareLiveButton.background = rounded(0xFFFF7A18.toInt(), 18)
         shareLiveButton.setTextColor(Color.WHITE)
@@ -346,6 +351,18 @@ class FloatingControlOverlay(
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         recordButton.setOnClickListener {
             onStartRecording()
+            refresh()
+        }
+        settingsRecordButton.setOnClickListener {
+            onStartRecording()
+            refresh()
+        }
+        settingsLocalPauseButton.setOnClickListener {
+            toggleLocalRecordingPause()
+            refresh()
+        }
+        settingsStopRecordingButton.setOnClickListener {
+            onStopRecording()
             refresh()
         }
         livePauseButton.setOnClickListener {
@@ -456,6 +473,16 @@ class FloatingControlOverlay(
         localPauseButton.isEnabled = recording
         stopRecordingButton.text = "Encerrar gravação local"
         stopRecordingButton.isEnabled = recording
+
+        settingsRecordButton.text = recordButton.text
+        settingsRecordButton.isEnabled = recordButton.isEnabled
+        settingsRecordButton.alpha = if (settingsRecordButton.isEnabled) 1f else 0.5f
+        settingsLocalPauseButton.text = localPauseButton.text
+        settingsLocalPauseButton.isEnabled = localPauseButton.isEnabled
+        settingsLocalPauseButton.alpha = if (settingsLocalPauseButton.isEnabled) 1f else 0.5f
+        settingsStopRecordingButton.text = stopRecordingButton.text
+        settingsStopRecordingButton.isEnabled = stopRecordingButton.isEnabled
+        settingsStopRecordingButton.alpha = if (settingsStopRecordingButton.isEnabled) 1f else 0.5f
         stopLiveButton.text = if (connecting && !streaming) "CANCELAR CONEXÃO" else "ENCERRAR TRANSMISSÃO"
         stopLiveButton.isEnabled = streaming || connecting
         settingsStopLiveButton.text = if (connecting && !streaming) "Cancelar conexão" else "Encerrar transmissão"
