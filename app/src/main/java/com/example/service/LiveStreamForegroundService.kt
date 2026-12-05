@@ -340,9 +340,10 @@ class LiveStreamForegroundService : Service() {
                 app.repository.liveConcurrentViewers,
                 app.liveStreamEngine.state
             ) { sessions, messages, viewers, engineState ->
-                // The engine is authoritative for the actual transmission state.
-                // A stale repository session marked LIVE must not keep the AO VIVO
-                // overlay on screen after RTMP has stopped.
+                // RTMP engine state controls the on-screen live indicator and chat
+                // visibility. YouTube's session lifecycle can lag behind a successful
+                // RTMP start; requiring both states hid the entire HUD during that gap.
+                // Viewer count and messages still require a matching active YouTube session.
                 val liveSession = sessions.firstOrNull { it.lifecycleState == "LIVE" }
                     .takeIf { engineState.isStreaming }
                 val sessionId = liveSession?.id
@@ -352,7 +353,7 @@ class LiveStreamForegroundService : Service() {
                         .sortedByDescending { it.receivedAtMs }
                         .take(2)
                         .toList()
-                Triple(if (liveSession != null) viewers else null, recentMessages, liveSession != null)
+                Triple(if (liveSession != null) viewers else null, recentMessages, engineState.isStreaming)
             }.collect { (viewers, messages, isLive) ->
                 liveHudOverlay?.update(viewers, messages, isLive)
             }
