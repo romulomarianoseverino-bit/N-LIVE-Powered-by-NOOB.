@@ -52,7 +52,8 @@ class FloatingControlOverlay(
     private val diagnosticsSummaryProvider: () -> String,
     private val onShowDiagnostics: () -> Unit,
     private val onShareDiagnostics: () -> Unit,
-    private val onShareLive: () -> Unit
+    private val onShareLive: () -> Unit,
+    private val onAutoRepair: () -> Unit
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -191,7 +192,7 @@ class FloatingControlOverlay(
             setStroke(dp(1), 0xFF4A5059.toInt())
         }
         layoutParams = LinearLayout.LayoutParams(
-            (context.resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(260)),
+            minOf(context.resources.displayMetrics.widthPixels - dp(24), dp(380)).coerceAtLeast(dp(220)),
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
     }
@@ -201,9 +202,11 @@ class FloatingControlOverlay(
         overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         // Keep the tools panel inside the visible phone area; the old nearly-full
         // screen height was added below the floating bar and got clipped.
+        val screenWidth = context.resources.displayMetrics.widthPixels
+        val screenHeight = context.resources.displayMetrics.heightPixels
         layoutParams = LinearLayout.LayoutParams(
-            (context.resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(260)),
-            minOf((context.resources.displayMetrics.heightPixels * 0.78f).toInt(), dp(720)).coerceAtLeast(dp(360))
+            minOf(screenWidth - dp(24), dp(380)).coerceAtLeast(dp(220)),
+            minOf((screenHeight - dp(100)).coerceAtLeast(dp(220)), dp(600))
         ).apply { topMargin = dp(8) }
         addView(settingsPanel)
         visibility = View.GONE
@@ -242,6 +245,7 @@ class FloatingControlOverlay(
     private val diagnosticsDetail = bodyText().apply { visibility = View.GONE }
     private val diagnosticsButton = panelActionButton()
     private val diagnosticsShareButton = panelActionButton()
+    private val autoRepairButton = panelActionButton()
     private val quickPauseButton = quickCircleButton("●", "Iniciar ou pausar gravação")
     private val quickToolsButton = quickCircleButton("⚒", "Abrir ferramentas")
     private val quickStopButton = quickCircleButton("■", "Encerrar transmissão").apply {
@@ -412,9 +416,19 @@ class FloatingControlOverlay(
         shareLiveButton.setOnClickListener { onShareLive() }
         settingsPanel.addView(shareLiveButton)
 
+        autoRepairButton.text = "Verificar e corrigir problemas"
+        autoRepairButton.setOnClickListener { onAutoRepair() }
+        settingsStatus.visibility = View.GONE
+        diagnosticsStatus.visibility = View.GONE
         diagnosticsButton.text = "Ver detalhes do diagnóstico"
         diagnosticsShareButton.text = "Compartilhar relatório técnico"
         diagnosticsShareButton.visibility = View.GONE
+        settingsPanel.addView(settingsStatus)
+        settingsPanel.addView(diagnosticsStatus)
+        settingsPanel.addView(diagnosticsDetail)
+        settingsPanel.addView(autoRepairButton)
+        settingsPanel.addView(diagnosticsButton)
+        settingsPanel.addView(diagnosticsShareButton)
         diagnosticsButton.setOnClickListener { onShowDiagnostics() }
         diagnosticsShareButton.setOnClickListener { onShareDiagnostics() }
         diagnosticsButton.setOnLongClickListener { onShareDiagnostics(); true }
@@ -479,9 +493,14 @@ class FloatingControlOverlay(
     }
 
     fun show() {
-        if (attached) return
-        // Let the foreground service observe and log WindowManager failures instead
-        // of silently swallowing them here.
+        if (attached && root.isAttachedToWindow) return
+        if (root.parent != null && root.isAttachedToWindow) {
+            attached = true
+            handler.removeCallbacks(ticker)
+            handler.post(ticker)
+            return
+        }
+        attached = false
         windowManager.addView(root, params)
         attached = true
         handler.removeCallbacks(ticker)
@@ -489,13 +508,34 @@ class FloatingControlOverlay(
         root.post { keepWindowOnScreen() }
     }
 
+    /** Reattaches or refreshes only this UI window; it never changes stream state. */
+    fun repairWindowSafely(): Boolean = runCatching {
+        if (root.parent == null || !root.isAttachedToWindow) {
+            attached = false
+            show()
+        } else {
+            attached = true
+            refresh()
+            root.post { keepWindowOnScreen() }
+        }
+        attached && root.isAttachedToWindow
+    }.onFailure {
+        com.example.diagnostics.StartupFailureRecorder.recordException(
+            "FLOATING_UI_AUTO_REPAIR_FAILED",
+            "Falha na tentativa segura de recuperar a janela de controles",
+            it
+        )
+    }.getOrDefault(false)
+
     fun update() {
         if (attached) refresh()
     }
 
     fun showDiagnostics() {
         showPage(Page.SETTINGS)
-        diagnosticsDetail.text = diagnosticsSummaryProvider()
+        diagnosticsStatus.text = diagnosticsSummaryProvider()
+        diagnosticsStatus.visibility = View.VISIBLE
+        diagnosticsDetail.text = com.example.diagnostics.StartupFailureRecorder.reportText(context)
         diagnosticsDetail.visibility = View.VISIBLE
         diagnosticsShareButton.visibility = View.VISIBLE
         if (attached) root.post { keepWindowOnScreen() }
@@ -509,50 +549,73 @@ class FloatingControlOverlay(
     }
 
     private fun showPage(next: Page) {
-        page = next
-        panel.visibility = View.GONE
-        settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
-        toolbar.removeAllViews()
-        expandedTopRow.removeAllViews()
-        expandedBottomRow.removeAllViews()
-        if (page == Page.CLOSED) {
-            toolbar.background = null
-            toolbar.setPadding(0, 0, 0, 0)
-            expandedBottomRow.visibility = View.GONE
-            val screenWidth = context.resources.displayMetrics.widthPixels
-            params.x = if (dockedToRight) (screenWidth - bubbleSize).coerceAtLeast(0) else 0
-            toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
-        } else if (page == Page.MAIN) {
-            // Vertical, alternating edge toolbar based on the supplied One UI reference.
-            // Five compact circular actions keep the game visible and preserve their own meanings.
-            toolbar.background = null
-            toolbar.setPadding(0, dp(4), 0, dp(4))
-            expandedBottomRow.visibility = View.GONE
-            val actionSize = dp(46)
-            fun addEdgeAction(button: View, alignEnd: Boolean) {
-                val line = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = if (alignEnd) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.START or Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(dp(112), actionSize).apply {
-                        topMargin = dp(4)
-                        bottomMargin = dp(4)
+        val previousPage = page
+        com.example.diagnostics.StartupFailureRecorder.stage("floating_ui_page_open_requested page=$next")
+        try {
+            page = next
+            panel.visibility = View.GONE
+            settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
+            toolbar.removeAllViews()
+            expandedTopRow.removeAllViews()
+            expandedBottomRow.removeAllViews()
+            if (page == Page.CLOSED) {
+                toolbar.background = null
+                toolbar.setPadding(0, 0, 0, 0)
+                expandedBottomRow.visibility = View.GONE
+                val screenWidth = context.resources.displayMetrics.widthPixels
+                params.x = if (dockedToRight) (screenWidth - bubbleSize).coerceAtLeast(0) else 0
+                toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+            } else if (page == Page.MAIN) {
+                toolbar.background = null
+                toolbar.setPadding(0, dp(4), 0, dp(4))
+                expandedBottomRow.visibility = View.GONE
+                val actionSize = dp(46)
+                fun addEdgeAction(button: View, alignEnd: Boolean) {
+                    val line = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = if (alignEnd) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.START or Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(dp(112), actionSize).apply {
+                            topMargin = dp(4)
+                            bottomMargin = dp(4)
+                        }
                     }
+                    line.addView(button, LinearLayout.LayoutParams(actionSize, actionSize))
+                    toolbar.addView(line)
                 }
-                line.addView(button, LinearLayout.LayoutParams(actionSize, actionSize))
-                toolbar.addView(line)
+                addEdgeAction(quickPauseButton, dockedToRight)
+                addEdgeAction(quickToolsButton, !dockedToRight)
+                addEdgeAction(profileBubble, dockedToRight)
+                addEdgeAction(quickBrushButton, !dockedToRight)
+                addEdgeAction(quickSettingsButton, dockedToRight)
+            } else {
+                toolbar.background = null
+                toolbar.setPadding(0, 0, 0, 0)
+                expandedBottomRow.visibility = View.GONE
+                toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             }
-            addEdgeAction(quickPauseButton, dockedToRight)
-            addEdgeAction(quickToolsButton, !dockedToRight)
-            addEdgeAction(profileBubble, dockedToRight)
-            addEdgeAction(quickBrushButton, !dockedToRight)
-            addEdgeAction(quickSettingsButton, dockedToRight)
-        } else {
-            toolbar.background = null
-            toolbar.setPadding(0, 0, 0, 0)
-            expandedBottomRow.visibility = View.GONE
-            toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+            if (attached) root.post { keepWindowOnScreen() }
+            com.example.diagnostics.StartupFailureRecorder.stage("floating_ui_page_open_success page=$next")
+        } catch (error: RuntimeException) {
+            com.example.diagnostics.StartupFailureRecorder.recordException(
+                "FLOATING_UI_PAGE_CHANGE_FAILED",
+                "Falha ao abrir a página $next; página anterior=$previousPage",
+                error
+            )
+            page = Page.CLOSED
+            runCatching {
+                settingsScroll.visibility = View.GONE
+                panel.visibility = View.GONE
+                toolbar.removeAllViews()
+                toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+                if (attached) root.post { keepWindowOnScreen() }
+            }.onFailure { recoveryError ->
+                com.example.diagnostics.StartupFailureRecorder.recordException(
+                    "FLOATING_UI_FALLBACK_FAILED",
+                    "Falha ao restaurar o estado compacto da bolinha",
+                    recoveryError
+                )
+            }
         }
-        if (attached) root.post { keepWindowOnScreen() }
     }
 
     private fun showAudioControls() {
@@ -776,6 +839,13 @@ class FloatingControlOverlay(
         params.x = params.x.coerceIn(0, maxX)
         params.y = params.y.coerceIn(0, maxY)
         runCatching { windowManager.updateViewLayout(root, params) }
+            .onFailure {
+                com.example.diagnostics.StartupFailureRecorder.recordException(
+                    "FLOATING_UI_WINDOW_UPDATE_FAILED",
+                    "Falha ao reposicionar/atualizar a janela flutuante",
+                    it
+                )
+            }
     }
 
     private fun createPanel() = LinearLayout(context).apply {
