@@ -329,7 +329,14 @@ class LiveStreamForegroundService : Service() {
                 }
             }
             runCatching { liveHudOverlay?.show() }
-                .onFailure { Log.w(TAG, "Unable to attach read-only live HUD", it); liveHudOverlay = null }
+                .onFailure {
+                    Log.w(TAG, "Unable to attach read-only live HUD", it)
+                    // show() can attach one overlay before another one fails. Always
+                    // remove both windows before discarding the instance, otherwise a
+                    // later retry can leave duplicate chat panels on screen.
+                    runCatching { liveHudOverlay?.hide() }
+                    liveHudOverlay = null
+                }
         }
         if (hudUpdatesJob?.isActive == true) return
         hudUpdatesJob = serviceScope.launch {
