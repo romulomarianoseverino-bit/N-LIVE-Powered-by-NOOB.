@@ -185,7 +185,11 @@ class FloatingControlOverlay(
     private val settingsPanel = createPanel().apply {
         visibility = View.VISIBLE
         setPadding(dp(18), dp(18), dp(18), dp(18))
-        background = rounded(0xF21B1E23.toInt(), 28)
+        background = GradientDrawable().apply {
+            setColor(0xF21B1E23.toInt())
+            cornerRadius = dp(28).toFloat()
+            setStroke(dp(1), 0xFFFF7417.toInt())
+        }
         layoutParams = LinearLayout.LayoutParams(
             (context.resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(260)),
             LinearLayout.LayoutParams.WRAP_CONTENT
