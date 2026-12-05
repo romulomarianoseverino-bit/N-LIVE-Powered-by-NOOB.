@@ -26,8 +26,12 @@ class LiveHudOverlay(context: Context) {
     private val header = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        setPadding(dp(14), dp(8), dp(14), dp(8))
-        background = pillBackground(0xD8171A20.toInt())
+        setPadding(dp(12), dp(7), dp(12), dp(7))
+        background = GradientDrawable().apply {
+            setColor(0xE8171A20.toInt())
+            cornerRadius = dp(22).toFloat()
+            setStroke(dp(1), 0xFFFF6A24.toInt())
+        }
     }
     private val channelMark = TextView(context).apply {
         text = "N"
@@ -37,7 +41,7 @@ class LiveHudOverlay(context: Context) {
         setTextColor(Color.WHITE)
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(0xFF5965A8.toInt())
+            setColor(0xFFE95B20.toInt())
         }
         layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(7) }
     }
@@ -105,13 +109,13 @@ class LiveHudOverlay(context: Context) {
     private var attached = false
 
     init {
+        header.addView(channelMark)
         header.addView(liveDot)
         header.addView(liveText)
         header.addView(viewerIcon)
         header.addView(viewerText)
-        root.addView(header, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-            topMargin = dp(18)
-            leftMargin = dp(14)
+        root.addView(header, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(12)
         })
         chatContainer.addView(chatTitle, LinearLayout.LayoutParams(-1, -2))
         chatContainer.addView(emptyChatText, LinearLayout.LayoutParams(-1, -2))
