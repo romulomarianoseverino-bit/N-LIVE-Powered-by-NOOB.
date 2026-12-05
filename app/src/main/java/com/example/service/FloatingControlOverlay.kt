@@ -261,6 +261,7 @@ class FloatingControlOverlay(
     private enum class Page { CLOSED, MAIN, SETTINGS }
     private var page = Page.CLOSED
     private var attached = false
+    private var dockedToRight = false
     private var liveStartedAtElapsed: Long? = null
     private var recordingStartedAtElapsed: Long? = null
 
@@ -534,11 +535,11 @@ class FloatingControlOverlay(
                 line.addView(button, LinearLayout.LayoutParams(actionSize, actionSize))
                 toolbar.addView(line)
             }
-            addEdgeAction(quickPauseButton, true)
-            addEdgeAction(quickToolsButton, false)
-            addEdgeAction(profileBubble, true)
-            addEdgeAction(quickBrushButton, false)
-            addEdgeAction(quickSettingsButton, true)
+            addEdgeAction(quickPauseButton, dockedToRight)
+            addEdgeAction(quickToolsButton, !dockedToRight)
+            addEdgeAction(profileBubble, dockedToRight)
+            addEdgeAction(quickBrushButton, !dockedToRight)
+            addEdgeAction(quickSettingsButton, dockedToRight)
         } else {
             toolbar.background = null
             toolbar.setPadding(0, 0, 0, 0)
@@ -749,7 +750,8 @@ class FloatingControlOverlay(
         if (!attached || page != Page.CLOSED) return
         val metrics = context.resources.displayMetrics
         val maxX = (metrics.widthPixels - bubbleSize).coerceAtLeast(0)
-        params.x = if (params.x + bubbleSize / 2 < metrics.widthPixels / 2) 0 else maxX
+        dockedToRight = params.x + bubbleSize / 2 >= metrics.widthPixels / 2
+        params.x = if (dockedToRight) maxX else 0
         keepWindowOnScreen()
     }
 
