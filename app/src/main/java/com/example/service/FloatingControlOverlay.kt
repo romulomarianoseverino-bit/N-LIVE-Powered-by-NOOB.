@@ -291,7 +291,8 @@ class FloatingControlOverlay(
         // is rendered inside that circle; no label or timer sits beside it.
         toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
         root.addView(toolbar)
-        root.addView(panel)
+        // The old "Controles da Live" panel below the bubble is intentionally
+        // removed. The compact floating controls are the only live control surface.
         root.addView(settingsScroll)
 
         val mainHeader = LinearLayout(context).apply {
