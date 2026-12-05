@@ -205,13 +205,7 @@ class LiveStreamForegroundService : Service() {
                         floatingControls?.update()
                     }
                 },
-                onStopLive = {
-                    engine.stopAll(LiveStreamEngine.NOTIFICATION_STOP_REASON)
-                    floatingControls?.hide()
-                    floatingControls = null
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                },
+                onStopLive = { stopLiveFromOverlay() },
                 onPauseLive = { engine.pauseLive(); floatingControls?.update() },
                 onResumeLive = { engine.resumeLive(); floatingControls?.update() },
                 livePausedProvider = { engine.state.value.isLivePaused },
@@ -312,7 +306,7 @@ class LiveStreamForegroundService : Service() {
 
     private fun startLiveHudUpdates(app: LivePulseApplication) {
         if (liveHudOverlay == null) {
-            liveHudOverlay = LiveHudOverlay(this) { message ->
+            liveHudOverlay = LiveHudOverlay(this, { message ->
                 serviceScope.launch {
                     val activeSession = app.repository.sessionsFlow.first()
                         .firstOrNull { it.lifecycleState == "LIVE" }
@@ -327,7 +321,7 @@ class LiveStreamForegroundService : Service() {
                         }
                     }
                 }
-            }
+            }, onStopLive = { stopLiveFromOverlay() })
             runCatching { liveHudOverlay?.show() }
                 .onFailure {
                     Log.w(TAG, "Unable to attach read-only live HUD", it)
@@ -390,6 +384,18 @@ class LiveStreamForegroundService : Service() {
         runCatching {
             startActivity(Intent.createChooser(sendIntent, "Compartilhar relatório N LIVE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { Log.e(TAG, "Unable to share diagnostics", it) }
+    }
+
+
+    /** Single stop path shared by the floating controls, HUD and notification. */
+    private fun stopLiveFromOverlay() {
+        val engine = (application as? LivePulseApplication)?.liveStreamEngine
+        runCatching { engine?.stopAll(LiveStreamEngine.NOTIFICATION_STOP_REASON) }
+            .onFailure { Log.e(TAG, "Failed to stop live from overlay", it) }
+        runCatching { diagnostics.stop() }
+        hideFloatingControls()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun hideFloatingControls() {
