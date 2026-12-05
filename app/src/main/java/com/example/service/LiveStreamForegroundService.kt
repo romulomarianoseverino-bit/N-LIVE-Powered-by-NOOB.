@@ -281,19 +281,24 @@ class LiveStreamForegroundService : Service() {
             } else {
                 controls.repairWindowSafely()
             }
-            if ((before.isStreaming || before.isConnecting) && liveHudOverlay == null) {
-                startLiveHudUpdates(app)
-            }
+            val hudRecovered = if (before.isStreaming || before.isConnecting) {
+                if (liveHudOverlay == null) {
+                    startLiveHudUpdates(app)
+                    liveHudOverlay?.repairSafely() == true
+                } else {
+                    liveHudOverlay?.repairSafely() == true
+                }
+            } else true
             floatingControls?.update()
             val after = engine.state.value
             val streamPreserved = before.isStreaming == after.isStreaming &&
                 before.isConnecting == after.isConnecting
             val message = when {
-                !controlsRecovered -> "A verificação encontrou uma falha na janela. O erro foi registrado; a transmissão não foi encerrada."
+                !controlsRecovered || !hudRecovered -> "A verificação encontrou uma falha em uma janela flutuante. O erro foi registrado; a transmissão não foi encerrada."
                 !streamPreserved -> "A interface foi verificada, mas o estado da transmissão mudou durante o teste. O N LIVE não tentou reiniciá-la."
-                else -> "Verificação concluída. A interface foi atualizada e a transmissão foi preservada."
+                else -> "Verificação concluída. As janelas foram atualizadas e a transmissão foi preservada."
             }
-            StartupFailureRecorder.stage("AUTO_REPAIR_FINISHED controlsRecovered=$controlsRecovered streamPreserved=$streamPreserved")
+            StartupFailureRecorder.stage("AUTO_REPAIR_FINISHED controlsRecovered=$controlsRecovered hudRecovered=$hudRecovered streamPreserved=$streamPreserved")
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         } catch (error: RuntimeException) {
             StartupFailureRecorder.recordException(
