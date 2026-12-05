@@ -132,11 +132,34 @@ class LiveHudOverlay(
     }
 
     fun show() {
-        if (attached) return
-        windowManager.addView(hudRoot, hudParams)
-        windowManager.addView(chatRoot, chatParams)
-        attached = true
+        try {
+            if (hudRoot.parent == null) windowManager.addView(hudRoot, hudParams)
+            if (chatRoot.parent == null) windowManager.addView(chatRoot, chatParams)
+            attached = hudRoot.isAttachedToWindow && chatRoot.isAttachedToWindow
+        } catch (error: RuntimeException) {
+            com.example.diagnostics.StartupFailureRecorder.recordException(
+                "LIVE_HUD_ATTACH_FAILED",
+                "Falha ao anexar a faixa AO VIVO ou o painel de chat",
+                error
+            )
+            runCatching { if (chatRoot.parent != null) windowManager.removeViewImmediate(chatRoot) }
+            runCatching { if (hudRoot.parent != null) windowManager.removeViewImmediate(hudRoot) }
+            attached = false
+            throw error
+        }
     }
+
+    /** Repairs partial HUD attachment without changing the live stream. */
+    fun repairSafely(): Boolean = runCatching {
+        show()
+        attached
+    }.onFailure {
+        com.example.diagnostics.StartupFailureRecorder.recordException(
+            "LIVE_HUD_AUTO_REPAIR_FAILED",
+            "Falha ao recuperar a faixa AO VIVO e o painel de chat",
+            it
+        )
+    }.getOrDefault(false)
 
     fun update(viewers: Int?, messages: List<ChatMessageEntity>, isLive: Boolean) {
         live = isLive
@@ -160,10 +183,9 @@ class LiveHudOverlay(
     }
 
     fun hide() {
-        if (!attached) return
         hideKeyboard()
-        runCatching { windowManager.removeView(chatRoot) }
-        runCatching { windowManager.removeView(hudRoot) }
+        runCatching { if (chatRoot.parent != null) windowManager.removeViewImmediate(chatRoot) }
+        runCatching { if (hudRoot.parent != null) windowManager.removeViewImmediate(hudRoot) }
         attached = false
     }
 
