@@ -147,22 +147,37 @@ class LiveHudOverlay(
         chatTitle.setOnTouchListener { _, event -> handleDrag(event, chatParams, chatRoot) }
     }
 
+    private fun ensureWindowAttached(view: View, params: WindowManager.LayoutParams, failureCode: String, description: String): Boolean {
+        if (view.isAttachedToWindow) return true
+        return runCatching {
+            if (view.parent != null) windowManager.removeViewImmediate(view)
+            windowManager.addView(view, params)
+            view.isAttachedToWindow
+        }.onFailure {
+            com.example.diagnostics.StartupFailureRecorder.recordException(failureCode, description, it)
+        }.getOrDefault(false)
+    }
+
     fun show() {
-        try {
-            if (hudRoot.parent == null) windowManager.addView(hudRoot, hudParams)
-            if (chatRoot.parent == null) windowManager.addView(chatRoot, chatParams)
-            attached = hudRoot.isAttachedToWindow && chatRoot.isAttachedToWindow
-        } catch (error: RuntimeException) {
-            com.example.diagnostics.StartupFailureRecorder.recordException(
-                "LIVE_HUD_ATTACH_FAILED",
-                "Falha ao anexar a faixa AO VIVO ou o painel de chat",
-                error
-            )
-            runCatching { if (chatRoot.parent != null) windowManager.removeViewImmediate(chatRoot) }
-            runCatching { if (hudRoot.parent != null) windowManager.removeViewImmediate(hudRoot) }
-            attached = false
-            throw error
+        // Keep the status HUD independent: a chat-window failure must never
+        // remove the live indicator or affect the active stream.
+        val hudAttached = ensureWindowAttached(
+            hudRoot, hudParams, "LIVE_HUD_ATTACH_FAILED",
+            "Falha ao anexar a faixa de status AO VIVO"
+        )
+        val chatAttached = ensureWindowAttached(
+            chatRoot, chatParams, "LIVE_CHAT_ATTACH_FAILED",
+            "Falha ao anexar o painel de chat"
+        )
+        attached = hudAttached
+        if (!hudAttached) {
+            throw IllegalStateException("Não foi possível anexar a faixa de status da live")
         }
+        if (!chatAttached) {
+            com.example.diagnostics.StartupFailureRecorder.stage("LIVE_CHAT_WINDOW_NOT_ATTACHED hud_preserved=true")
+        }
+        hudRoot.visibility = if (live) View.VISIBLE else View.GONE
+        chatRoot.visibility = if (live && chatVisible && chatRoot.isAttachedToWindow) View.VISIBLE else View.GONE
     }
 
     /** Repairs partial HUD attachment without changing the live stream. */
@@ -212,7 +227,7 @@ class LiveHudOverlay(
             composer.clearFocus()
             setComposerFocus(false)
         }
-        if (attached) chatRoot.visibility = if (live && visible) View.VISIBLE else View.GONE
+        if (chatRoot.isAttachedToWindow) chatRoot.visibility = if (live && visible) View.VISIBLE else View.GONE
     }
 
     private fun sendCurrentMessage() {
