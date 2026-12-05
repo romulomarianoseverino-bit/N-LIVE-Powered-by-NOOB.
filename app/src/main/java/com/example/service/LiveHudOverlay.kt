@@ -34,8 +34,8 @@ class LiveHudOverlay(
     private val hudRoot = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        setPadding(dp(12), dp(7), dp(12), dp(7))
-        background = panelBackground(0xE8171B22.toInt(), 0xFF59616D.toInt(), 22)
+        setPadding(dp(7), dp(4), dp(7), dp(4))
+        background = panelBackground(0xD9171B22.toInt(), 0x9959616D.toInt(), 18)
     }
     private val chatRoot = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -43,33 +43,33 @@ class LiveHudOverlay(
         background = panelBackground(0xF2181D27.toInt(), 0xFF535B68.toInt(), 16)
     }
     private val liveDot = TextView(context).apply {
-        text = "●"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+        text = "●"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(0xFFD45B62.toInt()); gravity = Gravity.CENTER
     }
     private val liveText = TextView(context).apply {
-        text = "AO VIVO"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(0xFFE7EAF0.toInt()); setPadding(dp(3), 0, dp(8), 0)
+        text = "AO VIVO"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(0xFFE7EAF0.toInt()); setPadding(dp(2), 0, dp(4), 0)
     }
     private val viewerIcon = ImageView(context).apply {
         setImageResource(android.R.drawable.ic_menu_myplaces); setColorFilter(0xFFB9C0CA.toInt())
         contentDescription = "Espectadores simultâneos"
-        layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(8); marginEnd = dp(4) }
+        layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(4); marginEnd = dp(2) }
     }
     private val viewerText = TextView(context).apply {
-        text = "—"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+        text = "—"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
     }
     private val stopLiveButton = TextView(context).apply {
-        text = "ENCERRAR"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
+        text = "ENCERRAR"; textSize = 8f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        setPadding(dp(7), dp(6), dp(7), dp(6))
+        setPadding(dp(5), dp(4), dp(5), dp(4))
         background = panelBackground(0xFF8E2630.toInt(), 0xFFE15A63.toInt(), 18)
         contentDescription = "Encerrar transmissão ao vivo"
         setOnClickListener { onStopLive() }
     }
     private val chatToggle = TextView(context).apply {
-        text = "FECHAR CHAT"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
+        text = "CHAT"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(0xFFE5E9EF.toInt()); gravity = Gravity.CENTER
-        setPadding(dp(9), dp(6), dp(9), dp(6))
+        setPadding(dp(6), dp(4), dp(6), dp(4))
         background = panelBackground(0xFF303743.toInt(), 0xFF59616D.toInt(), 18)
         contentDescription = "Abrir ou fechar chat"
     }
@@ -128,7 +128,7 @@ class LiveHudOverlay(
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
         hudRoot.addView(stopLiveButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-        hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+        hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) })
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
@@ -156,6 +156,9 @@ class LiveHudOverlay(
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendCurrentMessage(); true } else false
         }
         chatTitle.setOnTouchListener { _, event -> handleDrag(event, chatParams, chatRoot) }
+        // The live status chip is independently draggable; dragging its background
+        // moves the chip without taking away clicks from its child controls.
+        hudRoot.setOnTouchListener { _, event -> handleDrag(event, hudParams, hudRoot) }
     }
 
     private fun ensureWindowAttached(view: View, params: WindowManager.LayoutParams, failureCode: String, description: String): Boolean {
