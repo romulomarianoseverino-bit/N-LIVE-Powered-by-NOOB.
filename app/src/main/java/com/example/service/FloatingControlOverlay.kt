@@ -493,14 +493,16 @@ class FloatingControlOverlay(
     }
 
     fun show() {
-        if (attached && root.isAttachedToWindow) return
-        if (root.parent != null && root.isAttachedToWindow) {
-            attached = true
-            handler.removeCallbacks(ticker)
-            handler.post(ticker)
-            return
+        if (root.parent != null) {
+            if (root.isAttachedToWindow) {
+                attached = true
+                handler.removeCallbacks(ticker)
+                handler.post(ticker)
+                return
+            }
+            runCatching { windowManager.removeViewImmediate(root) }
+            attached = false
         }
-        attached = false
         windowManager.addView(root, params)
         attached = true
         handler.removeCallbacks(ticker)
@@ -543,8 +545,7 @@ class FloatingControlOverlay(
 
     fun hide() {
         handler.removeCallbacks(ticker)
-        if (!attached) return
-        runCatching { windowManager.removeView(root) }
+        if (root.parent != null) runCatching { windowManager.removeViewImmediate(root) }
         attached = false
     }
 
