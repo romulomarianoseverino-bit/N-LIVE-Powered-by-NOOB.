@@ -231,6 +231,7 @@ class LiveStreamForegroundService : Service() {
                 onShowDiagnostics = { floatingControls?.showDiagnostics() },
                 onShareDiagnostics = { shareDiagnosticsReport() },
                 onShareLive = { shareLiveLink() },
+                onAutoRepair = { runSafeAutoRepair() },
                 onMusicVolumeChange = { value ->
                     (application as LivePulseApplication).audioEngine.setManualMusicVolume(value)
                 },
@@ -248,6 +249,59 @@ class LiveStreamForegroundService : Service() {
                 it
             )
             Log.e(TAG, "Unable to show floating controls", it)
+        }
+    }
+
+    /**
+     * Diagnoses common app-controlled UI faults and applies only safe repairs.
+     * It deliberately never stops, restarts, or changes an active RTMP stream.
+     */
+    private fun runSafeAutoRepair() {
+        val app = application as? LivePulseApplication ?: return
+        val engine = app.liveStreamEngine
+        val before = engine.state.value
+        StartupFailureRecorder.stage(
+            "AUTO_REPAIR_STARTED streaming=${before.isStreaming} connecting=${before.isConnecting} overlayPermission=${Settings.canDrawOverlays(this)}"
+        )
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(
+                this,
+                "A permissão de sobreposição está desativada. Ative-a nas configurações do Android. A transmissão não foi alterada.",
+                Toast.LENGTH_LONG
+            ).show()
+            StartupFailureRecorder.stage("AUTO_REPAIR_BLOCKED overlay_permission_missing")
+            return
+        }
+
+        try {
+            val controls = floatingControls
+            val controlsRecovered = if (controls == null) {
+                showFloatingControlsIfAllowed()
+                floatingControls?.repairWindowSafely() == true
+            } else {
+                controls.repairWindowSafely()
+            }
+            if ((before.isStreaming || before.isConnecting) && liveHudOverlay == null) {
+                startLiveHudUpdates(app)
+            }
+            floatingControls?.update()
+            val after = engine.state.value
+            val streamPreserved = before.isStreaming == after.isStreaming &&
+                before.isConnecting == after.isConnecting
+            val message = when {
+                !controlsRecovered -> "A verificação encontrou uma falha na janela. O erro foi registrado; a transmissão não foi encerrada."
+                !streamPreserved -> "A interface foi verificada, mas o estado da transmissão mudou durante o teste. O N LIVE não tentou reiniciá-la."
+                else -> "Verificação concluída. A interface foi atualizada e a transmissão foi preservada."
+            }
+            StartupFailureRecorder.stage("AUTO_REPAIR_FINISHED controlsRecovered=$controlsRecovered streamPreserved=$streamPreserved")
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        } catch (error: RuntimeException) {
+            StartupFailureRecorder.recordException(
+                "AUTO_REPAIR_RUNTIME_EXCEPTION",
+                "Falha durante diagnóstico e recuperação automática segura",
+                error
+            )
+            Toast.makeText(this, "Não foi possível corrigir automaticamente. O erro foi registrado para análise.", Toast.LENGTH_LONG).show()
         }
     }
 
