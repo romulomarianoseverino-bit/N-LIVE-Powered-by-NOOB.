@@ -128,7 +128,7 @@ class LiveHudOverlay(
         val messagesScroll = android.widget.ScrollView(context).apply {
             isFillViewport = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            addView(messagesBox, android.widget.ScrollView.LayoutParams(-1, -2))
+            addView(messagesBox, android.view.ViewGroup.LayoutParams(-1, -2))
         }
         chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(96)))
         chatRoot.addView(LinearLayout(context).apply {
