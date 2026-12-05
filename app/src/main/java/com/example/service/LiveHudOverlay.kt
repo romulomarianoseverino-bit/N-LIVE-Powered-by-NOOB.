@@ -98,7 +98,7 @@ class LiveHudOverlay(
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(12); title = "N LIVE status HUD"
     }
     private val chatParams = overlayParams((context.resources.displayMetrics.widthPixels * 0.84f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(92); title = "N LIVE live chat"
+        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(180); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
@@ -209,8 +209,11 @@ class LiveHudOverlay(
     private fun handleDrag(event: MotionEvent, params: WindowManager.LayoutParams, view: View): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                dragging = false; downRawX = event.rawX; downRawY = event.rawY
-                startX = params.x; startY = params.y
+                dragging = false
+                downRawX = event.rawX
+                downRawY = event.rawY
+                startX = params.x
+                startY = params.y
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -218,13 +221,24 @@ class LiveHudOverlay(
                 val dy = (event.rawY - downRawY).toInt()
                 if (abs(dx) + abs(dy) > dp(5)) dragging = true
                 if (dragging) {
-                    params.x = startX + dx
-                    params.y = startY + dy
+                    val metrics = appContext.resources.displayMetrics
+                    val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
+                    val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
+                    params.x = (startX + dx).coerceIn(0, maxX)
+                    params.y = (startY + dy).coerceIn(0, maxY)
                     runCatching { windowManager.updateViewLayout(view, params) }
                 }
                 return true
             }
-            MotionEvent.ACTION_UP -> return true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val metrics = appContext.resources.displayMetrics
+                val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
+                val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
+                params.x = params.x.coerceIn(0, maxX)
+                params.y = params.y.coerceIn(0, maxY)
+                runCatching { windowManager.updateViewLayout(view, params) }
+                return true
+            }
         }
         return true
     }
