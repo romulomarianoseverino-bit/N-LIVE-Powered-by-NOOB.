@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.data.local.ChatMessageEntity
@@ -40,17 +41,35 @@ class LiveHudOverlay(context: Context) {
         }
         layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(7) }
     }
+    private val liveDot = TextView(context).apply {
+        text = "●"
+        textSize = 12f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(0xFFFF3D45.toInt())
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(16), dp(24))
+    }
     private val liveText = TextView(context).apply {
         text = "AO VIVO"
-        textSize = 10f
+        textSize = 13f
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(0xFFFF6675.toInt())
+        setTextColor(Color.WHITE)
+        setPadding(dp(3), 0, dp(8), 0)
+    }
+    private val viewerIcon = ImageView(context).apply {
+        setImageResource(android.R.drawable.ic_menu_myplaces)
+        setColorFilter(Color.WHITE)
+        contentDescription = "Espectadores simultâneos"
+        layoutParams = LinearLayout.LayoutParams(dp(23), dp(23)).apply {
+            marginStart = dp(10)
+            marginEnd = dp(3)
+        }
     }
     private val viewerText = TextView(context).apply {
-        text = "◉ —"
-        textSize = 10f
-        setTextColor(0xFFE5EAF2.toInt())
-        setPadding(dp(9), 0, 0, 0)
+        text = "—"
+        textSize = 13f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.WHITE)
     }
     private val chatContainer = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -73,11 +92,14 @@ class LiveHudOverlay(context: Context) {
     private var attached = false
 
     init {
-        header.addView(channelMark)
+        header.background = null
+        header.addView(liveDot)
         header.addView(liveText)
+        header.addView(viewerIcon)
         header.addView(viewerText)
-        root.addView(header, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(24)
+        root.addView(header, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+            topMargin = dp(18)
+            leftMargin = dp(14)
         })
         root.addView(chatContainer, FrameLayout.LayoutParams(
             (context.resources.displayMetrics.widthPixels * 0.78f).toInt(),
@@ -97,7 +119,7 @@ class LiveHudOverlay(context: Context) {
 
     fun update(viewers: Int?, messages: List<ChatMessageEntity>, isLive: Boolean) {
         root.visibility = if (isLive) View.VISIBLE else View.GONE
-        viewerText.text = "◉ " + (viewers?.toString() ?: "—")
+        viewerText.text = viewers?.toString() ?: "—"
         chatContainer.removeAllViews()
         val recent = messages.take(3).asReversed()
         chatContainer.visibility = if (recent.isEmpty()) View.GONE else View.VISIBLE
