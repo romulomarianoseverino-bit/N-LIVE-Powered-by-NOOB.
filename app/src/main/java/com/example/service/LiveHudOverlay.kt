@@ -131,6 +131,7 @@ class LiveHudOverlay(
         chatToggle.setOnClickListener { setChatVisible(!chatVisible) }
         closeChat.setOnClickListener { setChatVisible(false) }
         sendButton.setOnClickListener { sendCurrentMessage() }
+        composer.setOnClickListener { setComposerFocus(true) }
         composer.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendCurrentMessage(); true } else false
         }
@@ -175,6 +176,10 @@ class LiveHudOverlay(
 
     private fun setChatVisible(visible: Boolean) {
         chatVisible = visible
+        if (!visible) {
+            composer.clearFocus()
+            setComposerFocus(false)
+        }
         if (attached) chatRoot.visibility = if (live && visible) View.VISIBLE else View.GONE
     }
 
