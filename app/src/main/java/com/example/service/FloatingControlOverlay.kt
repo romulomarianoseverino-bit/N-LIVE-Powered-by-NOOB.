@@ -605,6 +605,7 @@ class FloatingControlOverlay(
                     toolbar.addView(line)
                 }
                 addEdgeAction(quickPauseButton, dockedToRight)
+                addEdgeAction(quickStopButton, dockedToRight)
                 addEdgeAction(quickToolsButton, !dockedToRight)
                 addEdgeAction(profileBubble, dockedToRight)
                 addEdgeAction(quickBrushButton, !dockedToRight)
