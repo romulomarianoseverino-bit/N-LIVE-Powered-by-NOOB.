@@ -559,8 +559,11 @@ class FloatingControlOverlay(
         com.example.diagnostics.StartupFailureRecorder.stage("floating_ui_page_open_requested page=$next")
         try {
             page = next
-            panel.visibility = View.GONE
+            // Each page owns its own content surface. Hiding MAIN unconditionally
+            // made both the main controls and the route into settings disappear.
+            panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
             settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
+            settingsPanel.visibility = View.VISIBLE
             // Some controls are nested inside temporary row containers in MAIN.
             // Removing the row from the toolbar does not detach its children.
             // Detach every reusable view before moving between MAIN/SETTINGS/CLOSED,
@@ -611,8 +614,15 @@ class FloatingControlOverlay(
                 toolbar.setPadding(0, 0, 0, 0)
                 expandedBottomRow.visibility = View.GONE
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+                settingsScroll.visibility = View.VISIBLE
+                settingsPanel.visibility = View.VISIBLE
             }
-            if (attached) root.post { keepWindowOnScreen() }
+            root.requestLayout()
+            settingsScroll.requestLayout()
+            if (attached) root.post {
+                settingsScroll.bringToFront()
+                keepWindowOnScreen()
+            }
             com.example.diagnostics.StartupFailureRecorder.stage("floating_ui_page_open_success page=$next")
         } catch (error: RuntimeException) {
             com.example.diagnostics.StartupFailureRecorder.recordException(
@@ -828,7 +838,13 @@ class FloatingControlOverlay(
                     dockBubbleToNearestEdge()
                 } else {
                     view.performClick()
-                    showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED)
+                    when (page) {
+                        Page.CLOSED -> showPage(Page.MAIN)
+                        Page.MAIN -> showPage(Page.CLOSED)
+                        // The bubble is the persistent anchor while tools are open.
+                        // Tapping it must not dismiss the settings panel.
+                        Page.SETTINGS -> Unit
+                    }
                 }
                 return true
             }
