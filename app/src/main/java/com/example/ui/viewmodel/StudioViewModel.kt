@@ -796,6 +796,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         const val CHAT_RETRY_INTERVAL_MS = 6_000L
         const val CHAT_MIN_INTERVAL_MS = 3_000L
         const val CHAT_MAX_INTERVAL_MS = 30_000L
+        const val CHAT_ID_REFRESH_INTERVAL_MS = 20_000L
     }
 
     private fun postFeedback(msg: String) {
@@ -805,15 +806,32 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private fun startYouTubeChatPolling(session: BroadcastSessionEntity) {
         chatPollingJob?.cancel()
         chatPollingJob = viewModelScope.launch {
+            var pollingSession = session
             var nextToken: String? = null
             var nextViewerRefreshAtMs = 0L
+            var nextChatIdRefreshAtMs = 0L
             while (isActive) {
                 val now = System.currentTimeMillis()
+
+                // Some YouTube bind responses omit liveChatId. Re-read the broadcast
+                // resource at a throttled interval until the chat becomes available.
+                if (pollingSession.activeLiveChatId.isNullOrBlank() && now >= nextChatIdRefreshAtMs) {
+                    pollingSession = try {
+                        repo.refreshActiveLiveChatId(pollingSession)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Log.w(DIAGNOSTIC_TAG, "Unable to recover YouTube live chat ID; will retry", error)
+                        pollingSession
+                    }
+                    nextChatIdRefreshAtMs = now + CHAT_ID_REFRESH_INTERVAL_MS
+                }
+
                 // A transient HTTP/socket/serialization failure must not terminate
                 // the polling coroutine for the rest of the live session.
                 val chatResult = try {
-                    if (!session.activeLiveChatId.isNullOrBlank()) {
-                        repo.pollYouTubeLiveChat(session, nextToken)
+                    if (!pollingSession.activeLiveChatId.isNullOrBlank()) {
+                        repo.pollYouTubeLiveChat(pollingSession, nextToken)
                     } else {
                         null
                     }
@@ -832,7 +850,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 // independent from chat polling to avoid unnecessary YouTube API traffic.
                 if (now >= nextViewerRefreshAtMs) {
                     _liveViewersCount.value = runCatching {
-                        repo.fetchLiveConcurrentViewers(session)
+                        repo.fetchLiveConcurrentViewers(pollingSession)
                     }.getOrNull()
                     nextViewerRefreshAtMs = now + VIEWER_REFRESH_INTERVAL_MS
                 }
