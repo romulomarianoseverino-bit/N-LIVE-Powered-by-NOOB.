@@ -515,6 +515,8 @@ class FloatingControlOverlay(
             toolbar.background = null
             toolbar.setPadding(0, 0, 0, 0)
             expandedBottomRow.visibility = View.GONE
+            val screenWidth = context.resources.displayMetrics.widthPixels
+            params.x = if (dockedToRight) (screenWidth - bubbleSize).coerceAtLeast(0) else 0
             toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
         } else if (page == Page.MAIN) {
             // Vertical, alternating edge toolbar based on the supplied One UI reference.
