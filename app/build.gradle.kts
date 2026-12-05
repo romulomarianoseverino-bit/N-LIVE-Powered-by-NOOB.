@@ -22,21 +22,39 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
+  // Both APK variants MUST use the same permanent N LIVE signing identity.
+  // No generated Android debug key or fallback certificate is permitted.
+  val permanentKeystorePath = System.getenv("N_LIVE_KEYSTORE_PATH")
+    ?: System.getenv("KEYSTORE_PATH")
+    ?: "${rootDir}/my-upload-key.jks"
+  val permanentKeystoreFile = file(permanentKeystorePath)
+  val permanentStorePassword = System.getenv("N_LIVE_STORE_PASSWORD")
+    ?: System.getenv("STORE_PASSWORD")
+    ?: throw GradleException("Chave permanente ausente: configure N_LIVE_STORE_PASSWORD.")
+  val permanentKeyAlias = System.getenv("N_LIVE_KEY_ALIAS")
+    ?: throw GradleException("Chave permanente ausente: configure N_LIVE_KEY_ALIAS.")
+  // O proprietário confirmou que a senha da entrada privada é a mesma senha do keystore.
+  // Reutilizar a mesma variável evita divergência entre dois segredos duplicados no GitHub.
+  val permanentKeyPassword = permanentStorePassword
+
+  if (!permanentKeystoreFile.isFile) {
+    throw GradleException("Keystore permanente do N LIVE não encontrado: ${permanentKeystoreFile.absolutePath}")
+  }
+
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storeFile = permanentKeystoreFile
+      storePassword = permanentStorePassword
+      keyAlias = permanentKeyAlias
+      keyPassword = permanentKeyPassword
     }
+    // Preserve the existing debug signing-config name for build tooling compatibility,
+    // but point it to the exact same permanent keystore and alias as release.
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      storeFile = permanentKeystoreFile
+      storePassword = permanentStorePassword
+      keyAlias = permanentKeyAlias
+      keyPassword = permanentKeyPassword
     }
   }
 
@@ -78,13 +96,13 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.ERROR }
 
 // Some unused dependencies are commented out below instead of being removed.
-// This makes it easy to add them back in the future if needed.
+// This makes it easy to add them back in in the future.
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
-  // implementation(platform(libs.firebase.bom))
+  implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.camera.camera2)
@@ -108,6 +126,7 @@ dependencies {
   implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
   implementation(libs.androidx.browser)
+  implementation(libs.play.services.auth)
   implementation(libs.androidx.media3.transformer)
   implementation(libs.androidx.media3.effect)
   implementation(libs.androidx.media3.exoplayer)
@@ -118,12 +137,11 @@ dependencies {
   // Uncomment to use Firestore:
   // implementation(libs.firebase.firestore)
 
-  // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
-  // Sign-In via Credential Manager:
-  // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
+  implementation(libs.firebase.auth)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
+  implementation(libs.kotlinx.coroutines.play.services)
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)

@@ -24,11 +24,13 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +68,7 @@ import com.example.ui.screens.BroadcastScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.ClipsAndPublishScreen
 import com.example.ui.screens.HubScreen
+import com.example.ui.screens.ThumbnailStudioScreen
 import com.example.ui.theme.LivePulseTheme
 import com.example.ui.viewmodel.StudioViewModel
 
@@ -74,6 +77,7 @@ const val ROUTE_CHAT = "chat"
 const val ROUTE_AUDIO = "audio"
 const val ROUTE_CLIPS = "clips"
 const val ROUTE_HUB = "hub"
+const val ROUTE_THUMBNAILS = "thumbnails"
 
 private data class StudioTab(
     val route: String,
@@ -89,7 +93,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        studioViewModel.handleOAuthIntent(intent)
         setContent {
             val preferences by studioViewModel.preferences.collectAsStateWithLifecycle()
             LivePulseTheme(darkTheme = preferences.darkTheme) {
@@ -100,7 +103,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        studioViewModel.handleOAuthIntent(intent)
     }
 }
 
@@ -116,7 +118,8 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
             StudioTab(ROUTE_CHAT, R.string.nav_chat, Icons.Filled.Forum, Icons.Outlined.Forum),
             StudioTab(ROUTE_AUDIO, R.string.nav_audio, Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq),
             StudioTab(ROUTE_CLIPS, R.string.nav_clips, Icons.Filled.ContentCut, Icons.Outlined.ContentCut),
-            StudioTab(ROUTE_HUB, R.string.nav_hub, Icons.Filled.Dashboard, Icons.Outlined.Dashboard)
+            StudioTab(ROUTE_HUB, R.string.nav_hub, Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
+            StudioTab(ROUTE_THUMBNAILS, R.string.nav_thumbnails, Icons.Filled.Image, Icons.Outlined.Image)
         )
     }
 
@@ -133,20 +136,20 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
+        // Screen capture does not use the camera. The foreground service's
+        // microphone type requires RECORD_AUDIO to be granted while the app is visible.
         hasCameraMicPermissions =
-            (grants[Manifest.permission.CAMERA] == true ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) &&
-                (grants[Manifest.permission.RECORD_AUDIO] == true ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            grants[Manifest.permission.RECORD_AUDIO] == true ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         hasMicPermission = grants[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }
 
     val requestAllRequiredPermissions = {
-        val perms = mutableListOf(
-            Manifest.permission.CAMERA,
-            Manifest.permission.RECORD_AUDIO
-        )
+        // The current broadcast and screen-recording flows capture the display,
+        // not the camera. Ask only for microphone access here; camera permission
+        // should be requested later only if an explicit camera source is added.
+        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -184,6 +187,7 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
     val aiCapability by viewModel.aiCapability.collectAsStateWithLifecycle()
 
     val isLive = activeSession?.lifecycleState == StreamLifecycleState.LIVE.name
+    val isPreparing = activeSession?.lifecycleState == StreamLifecycleState.PREPARING.name
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: ROUTE_BROADCAST
 
@@ -273,6 +277,7 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
                                 hasCameraMicPermissions = hasCameraMicPermissions,
                                 onRequestPermissions = requestAllRequiredPermissions,
                                 isLive = isLive,
+                                isPreparing = isPreparing,
                                 selectedFormat = selectedFormat,
                                 telemetry = telemetry,
                                 quota = quota,
@@ -311,6 +316,9 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
                                 exportState = exportState
                             )
                         }
+                        composable(ROUTE_THUMBNAILS) {
+                            ThumbnailStudioScreen()
+                        }
                         composable(ROUTE_HUB) {
                             HubScreen(
                                 viewModel = viewModel,
@@ -335,9 +343,8 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
 }
 
 private fun checkMediaPermissions(context: android.content.Context): Boolean {
-    val cam = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+    // Screen capture needs microphone permission for the current mixed-audio path;
+    // it does not require camera access.
+    return ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
         PackageManager.PERMISSION_GRANTED
-    val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-        PackageManager.PERMISSION_GRANTED
-    return cam && mic
 }

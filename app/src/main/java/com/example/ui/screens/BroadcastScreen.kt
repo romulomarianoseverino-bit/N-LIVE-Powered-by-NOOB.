@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -23,6 +28,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.StayCurrentLandscape
 import androidx.compose.material.icons.filled.StayCurrentPortrait
@@ -32,6 +38,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -55,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.domain.model.StreamFormat
@@ -75,6 +83,7 @@ fun BroadcastScreen(
     hasCameraMicPermissions: Boolean,
     onRequestPermissions: () -> Unit,
     isLive: Boolean,
+    isPreparing: Boolean,
     selectedFormat: StreamFormat,
     telemetry: com.example.domain.model.HardwareTelemetry,
     quota: com.example.domain.model.QuotaUsageState,
@@ -85,10 +94,11 @@ fun BroadcastScreen(
     modifier: Modifier = Modifier
 ) {
     var title by rememberSaveable { mutableStateOf("Live Interativa com Chat") }
-    var description by rememberSaveable { mutableStateOf("Transmissão ao vivo gerenciada diretamente no celular pelo LivePulse Studio.") }
+    var description by rememberSaveable { mutableStateOf("Transmissão ao vivo gerenciada diretamente no celular pelo N Live.") }
     var selectedCategory by rememberSaveable { mutableStateOf("20" to "Jogos") }
     var selectedPrivacy by rememberSaveable { mutableStateOf("unlisted" to "Não listado") }
     var thumbnailUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingScreenRecording by rememberSaveable { mutableStateOf(false) }
 
     var categoryExpanded by remember { mutableStateOf(false) }
     var privacyExpanded by remember { mutableStateOf(false) }
@@ -113,6 +123,47 @@ fun BroadcastScreen(
         if (uri != null) thumbnailUri = uri.toString()
     }
 
+    val context = LocalContext.current
+    var bubbleLogoUri by rememberSaveable {
+        mutableStateOf(context.getSharedPreferences("n_live_floating_controls", Context.MODE_PRIVATE)
+            .getString("bubble_logo_uri", null))
+    }
+    val bubbleLogoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            bubbleLogoUri = uri.toString()
+            context.getSharedPreferences("n_live_floating_controls", Context.MODE_PRIVATE)
+                .edit().putString("bubble_logo_uri", uri.toString()).apply()
+        }
+    }
+    var hasOverlayPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { hasOverlayPermission = Settings.canDrawOverlays(context) }
+    val screenCaptureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val captureData = result.data
+        if (result.resultCode == Activity.RESULT_OK && captureData != null) {
+            if (pendingScreenRecording) {
+                viewModel.startScreenRecording(result.resultCode, captureData)
+            } else {
+                viewModel.startOrPrepareBroadcast(
+                    title = title, description = description, categoryId = selectedCategory.first,
+                    privacyStatus = selectedPrivacy.first, thumbnailUri = thumbnailUri,
+                    screenCaptureResultCode = result.resultCode, screenCaptureData = captureData
+                )
+            }
+        }
+        pendingScreenRecording = false
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -127,7 +178,11 @@ fun BroadcastScreen(
             } else {
                 "Modo estúdio local ativo • Conecte OAuth nas Configurações para transmitir no YouTube"
             },
-            badgeText = if (isLive) StreamLifecycleState.LIVE.label else selectedFormat.shortLabel,
+            badgeText = when {
+                isLive -> StreamLifecycleState.LIVE.label
+                isPreparing -> "CONECTANDO"
+                else -> selectedFormat.shortLabel
+            },
             badgeColor = if (isLive) BroadcastCrimson else TelemetryCyan
         )
 
@@ -146,7 +201,7 @@ fun BroadcastScreen(
             FormatOptionCard(
                 format = StreamFormat.HORIZONTAL_16_9,
                 selected = selectedFormat == StreamFormat.HORIZONTAL_16_9,
-                enabled = !isLive,
+                enabled = !isLive && !isPreparing,
                 onClick = { viewModel.selectFormat(StreamFormat.HORIZONTAL_16_9) },
                 modifier = Modifier
                     .weight(1f)
@@ -155,7 +210,7 @@ fun BroadcastScreen(
             FormatOptionCard(
                 format = StreamFormat.VERTICAL_9_16,
                 selected = selectedFormat == StreamFormat.VERTICAL_9_16,
-                enabled = !isLive,
+                enabled = !isLive && !isPreparing,
                 onClick = { viewModel.selectFormat(StreamFormat.VERTICAL_9_16) },
                 modifier = Modifier
                     .weight(1f)
@@ -163,17 +218,109 @@ fun BroadcastScreen(
             )
         }
 
-        // Camera Preview + Transport Telemetry
-        LiveCameraPreviewBox(
-            hasPermissions = hasCameraMicPermissions,
-            format = selectedFormat,
-            isLive = isLive,
-            onRequestPermissions = onRequestPermissions,
-            onAttachOpenGlView = { view ->
-                viewModel.liveStreamEngine.attachPreview(view, selectedFormat)
-            },
-            onSwitchCamera = { viewModel.liveStreamEngine.switchCamera() }
-        )
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Captura de tela do celular",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Você pode transmitir a tela inteira ao vivo ou gravá-la e salvar o vídeo no aparelho, sem iniciar uma live. O Android solicitará autorização antes de cada captura. O áudio interno depende das permissões do aplicativo capturado.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = if (isLive) "Compartilhamento de tela ativo" else "A captura só começa depois da sua autorização.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isLive) SignalEmerald else TelemetryCyan
+                )
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Controles flutuantes", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Ative a permissão para exibir uma bolinha móvel sobre outros aplicativos. Durante a captura, ela permite pausar, retomar e encerrar a gravação; durante a live, também permite começar uma gravação local.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (!Settings.canDrawOverlays(context)) {
+                            val permissionIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                            overlayPermissionLauncher.launch(permissionIntent)
+                        }
+                    },
+                    enabled = !hasOverlayPermission,
+                    modifier = Modifier.fillMaxWidth().testTag("enable_floating_controls_button")
+                ) {
+                    Text(if (hasOverlayPermission) "Bolinha flutuante autorizada" else "Ativar bolinha flutuante")
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AsyncImage(
+                        model = bubbleLogoUri,
+                        contentDescription = "Prévia da logo da bolinha flutuante",
+                        modifier = Modifier.size(54.dp).clip(RoundedCornerShape(50)),
+                        contentScale = ContentScale.Crop
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (bubbleLogoUri.isNullOrBlank()) "Logo padrão do N LIVE" else "Logo personalizada selecionada",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            text = "Escolha a imagem do seu canal para aparecer na bolinha.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            bubbleLogoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier.weight(1f).testTag("pick_floating_bubble_logo")
+                    ) {
+                        Icon(Icons.Default.Image, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (bubbleLogoUri == null) "Escolher logo" else "Trocar logo")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            bubbleLogoUri = null
+                            context.getSharedPreferences("n_live_floating_controls", Context.MODE_PRIVATE)
+                                .edit().remove("bubble_logo_uri").apply()
+                        },
+                        enabled = bubbleLogoUri != null,
+                        modifier = Modifier.weight(1f).testTag("reset_floating_bubble_logo")
+                    ) {
+                        Text("Restaurar N")
+                    }
+                }
+            }
+        }
 
         // Live Transport & Audio Quick Status
         Card(
@@ -230,50 +377,122 @@ fun BroadcastScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (!isLive) {
+                    if (isPreparing) {
+                        OutlinedButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Conectando ao YouTube...")
+                        }
+                    } else if (!isLive) {
                         Button(
                             onClick = {
-                                viewModel.startOrPrepareBroadcast(
-                                    title = title,
-                                    description = description,
-                                    categoryId = selectedCategory.first,
-                                    privacyStatus = selectedPrivacy.first,
-                                    thumbnailUri = thumbnailUri
-                                )
+                                if (!hasCameraMicPermissions) {
+                                    onRequestPermissions()
+                                } else if (!hasOverlayPermission) {
+                                    val permissionIntent = Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                    overlayPermissionLauncher.launch(permissionIntent)
+                                } else {
+                                    pendingScreenRecording = false
+                                    val projectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                    screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
+                                }
                             },
+                            enabled = !transportState.isRecordingLocal,
                             colors = ButtonDefaults.buttonColors(containerColor = BroadcastCrimson),
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .testTag("start_live_button")
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("start_live_button")
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Iniciar Live ${selectedFormat.shortLabel}")
-                        }
-                    } else {
-                        Button(
-                            onClick = { viewModel.endActiveBroadcast() },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .testTag("stop_live_button")
-                        ) {
-                            Icon(Icons.Default.Stop, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Encerrar Live")
+                            Text("Iniciar Live")
                         }
                         OutlinedButton(
-                            onClick = { viewModel.markCurrentMoment("Momento ao vivo (${selectedFormat.shortLabel})") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .testTag("mark_moment_button")
+                            onClick = {
+                                if (transportState.isRecordingLocal || transportState.isScreenRecordingArmed) {
+                                    viewModel.stopScreenRecording()
+                                } else if (!hasCameraMicPermissions) {
+                                    onRequestPermissions()
+                                } else if (!hasOverlayPermission) {
+                                    val permissionIntent = Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                    overlayPermissionLauncher.launch(permissionIntent)
+                                } else {
+                                    pendingScreenRecording = true
+                                    val projectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                    screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
+                                }
+                            },
+                            enabled = !isPreparing,
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("screen_record_button")
                         ) {
-                            Icon(Icons.Default.BookmarkAdd, contentDescription = null)
+                            Icon(if (transportState.isRecordingLocal || transportState.isScreenRecordingArmed) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                                contentDescription = null, tint = if (transportState.isRecordingLocal || transportState.isScreenRecordingArmed) MaterialTheme.colorScheme.error else BroadcastCrimson)
                             Spacer(Modifier.width(6.dp))
-                            Text("Marcar Momento")
+                            Text(when {
+                                transportState.isRecordingLocal -> "Parar gravação"
+                                transportState.isScreenRecordingArmed -> "Cancelar preparação"
+                                else -> "Gravar tela"
+                            })
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (transportState.isLivePaused) viewModel.resumeLive()
+                                        else viewModel.pauseLive()
+                                    },
+                                    enabled = transportState.isPauseSupported,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("pause_live_button")
+                                ) {
+                                    Icon(
+                                        if (transportState.isLivePaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                        contentDescription = null
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (transportState.isLivePaused) "Retomar" else "Pausar")
+                                }
+                                Button(
+                                    onClick = { viewModel.endActiveBroadcast() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("stop_live_button")
+                                ) {
+                                    Icon(Icons.Default.Stop, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Encerrar Live")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.markCurrentMoment("Momento ao vivo (${selectedFormat.shortLabel})") },
+                                modifier = Modifier.fillMaxWidth().testTag("mark_moment_button")
+                            ) {
+                                Icon(Icons.Default.BookmarkAdd, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Marcar Momento")
+                            }
                         }
                     }
                 }

@@ -31,13 +31,26 @@ class SecureTokenStore(context: Context) {
     }
 
     fun saveTokens(tokens: OAuthTokens) {
-        prefs.edit()
-            .putString(KEY_ACCESS, encrypt(tokens.accessToken))
-            .putString(KEY_REFRESH, encrypt(tokens.refreshToken))
+        require(tokens.accessToken.isNotBlank()) { "Token de acesso vazio; os tokens existentes foram preservados." }
+
+        val encryptedAccess = encrypt(tokens.accessToken)
+        val encryptedRefresh = tokens.refreshToken
+            .takeIf { it.isNotBlank() }
+            ?.let(::encrypt)
+
+        val editor = prefs.edit()
+            .putString(KEY_ACCESS, encryptedAccess)
             .putLong(KEY_EXPIRES, tokens.expiresAtMs)
             .putString(KEY_CHANNEL_ID, tokens.channelId)
             .putString(KEY_CHANNEL_TITLE, tokens.channelTitle)
-            .apply()
+
+        if (!encryptedRefresh.isNullOrBlank()) {
+            editor.putString(KEY_REFRESH, encryptedRefresh)
+        } else {
+            editor.remove(KEY_REFRESH)
+        }
+
+        check(editor.commit()) { "Não foi possível salvar os tokens com segurança." }
     }
 
     fun loadTokens(): OAuthTokens {
@@ -53,7 +66,15 @@ class SecureTokenStore(context: Context) {
     }
 
     fun clearTokens() {
-        prefs.edit().clear().apply()
+        check(
+            prefs.edit()
+                .remove(KEY_ACCESS)
+                .remove(KEY_REFRESH)
+                .remove(KEY_EXPIRES)
+                .remove(KEY_CHANNEL_ID)
+                .remove(KEY_CHANNEL_TITLE)
+                .commit()
+        ) { "Não foi possível remover os tokens armazenados." }
     }
 
     private operator fun android.content.SharedPreferences.get(key: String): String? = getString(key, null)
@@ -78,7 +99,7 @@ class SecureTokenStore(context: Context) {
 
     private fun encrypt(plainText: String): String {
         if (plainText.isBlank()) return ""
-        return runCatching {
+        return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
             val iv = cipher.iv
@@ -89,7 +110,9 @@ class SecureTokenStore(context: Context) {
                 .put(encrypted)
                 .array()
             Base64.encodeToString(combined, Base64.NO_WRAP)
-        }.getOrDefault("")
+        } catch (error: Exception) {
+            throw IllegalStateException("Falha ao criptografar os tokens OAuth.", error)
+        }
     }
 
     private fun decrypt(encoded: String?): String {

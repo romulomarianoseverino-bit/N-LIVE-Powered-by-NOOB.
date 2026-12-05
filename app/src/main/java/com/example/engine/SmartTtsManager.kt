@@ -26,6 +26,11 @@ class SmartTtsManager(context: Context) {
     private val appContext = context.applicationContext
     private var tts: TextToSpeech? = null
     private val queue = ConcurrentLinkedQueue<TtsQueueItem>()
+    private val acceptedMessageIds = LinkedHashSet<String>()
+    private val acceptedSpeechFingerprints = LinkedHashMap<String, Long>()
+    private val acceptedIdsLock = Any()
+    private val speechLock = Any()
+    private var activeUtteranceId: String? = null
 
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
@@ -54,36 +59,46 @@ class SmartTtsManager(context: Context) {
                 val engine = tts ?: return@TextToSpeech
                 val ptBr = Locale("pt", "BR")
                 val langRes = engine.setLanguage(ptBr)
+                // N LIVE must never silently fall back to English or European Portuguese.
+                // Keep the engine configured for Brazilian Portuguese only.
                 if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engine.setLanguage(Locale.getDefault())
+                    android.util.Log.w("NLiveTTS", "Português (Brasil) não está instalado/suportado neste mecanismo TTS.")
                 }
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        _isSpeaking.value = true
+                        val isCurrent = synchronized(speechLock) { utteranceId != null && utteranceId == activeUtteranceId }
+                        if (isCurrent) _isSpeaking.value = true
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        _isSpeaking.value = false
-                        _currentSpokenText.value = null
-                        if (!paused) speakNext()
+                        completeUtterance(utteranceId)
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        _isSpeaking.value = false
-                        _currentSpokenText.value = null
-                        if (!paused) speakNext()
+                        completeUtterance(utteranceId)
+                    }
+
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        completeUtterance(utteranceId)
                     }
                 })
                 val voices = runCatching {
                     engine.voices
-                        ?.filter { it.locale.language == "pt" || it.locale.language == "en" }
+                        ?.filter {
+                            it.locale.language.equals("pt", ignoreCase = true) &&
+                                it.locale.country.equals("BR", ignoreCase = true)
+                        }
                         ?.sortedBy { it.name }
                         ?: emptyList()
                 }.getOrDefault(emptyList())
                 _availableVoices.value = voices
                 applyConfig(rate, pitch, volume, selectedVoiceName)
-                _isReady.value = true
+                // Never let Android silently use an English or European Portuguese voice.
+                _isReady.value = langRes != TextToSpeech.LANG_MISSING_DATA &&
+                    langRes != TextToSpeech.LANG_NOT_SUPPORTED && voices.isNotEmpty()
+                // Messages may have arrived while Android was still initializing TTS.
+                speakNext()
             }
         }
     }
@@ -96,21 +111,51 @@ class SmartTtsManager(context: Context) {
         tts?.setSpeechRate(rate)
         tts?.setPitch(pitch)
         if (voiceName.isNotBlank()) {
-            _availableVoices.value.firstOrNull { it.name == voiceName }?.let { v ->
+            _availableVoices.value.firstOrNull {
+                it.name == voiceName &&
+                    it.locale.language.equals("pt", ignoreCase = true) &&
+                    it.locale.country.equals("BR", ignoreCase = true)
+            }?.let { v ->
                 runCatching { tts?.voice = v }
             }
         }
     }
 
     fun enqueueMessage(item: TtsQueueItem) {
-        if (queue.size >= 25) {
-            queue.poll()
+        // Chat polling and manual approval can race; accept each platform message only once.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val fingerprint = "${item.author.trim().lowercase(Locale.ROOT)}::${item.message.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")}"
+        val accepted = synchronized(acceptedIdsLock) {
+            val stale = acceptedSpeechFingerprints.filterValues { now - it > 8_000L }.keys
+            stale.forEach { acceptedSpeechFingerprints.remove(it) }
+            if (item.id in acceptedMessageIds || (acceptedSpeechFingerprints[fingerprint]?.let { now - it <= 8_000L } == true)) {
+                false
+            } else {
+                acceptedMessageIds.add(item.id)
+                acceptedSpeechFingerprints[fingerprint] = now
+                while (acceptedMessageIds.size > 500) {
+                    acceptedMessageIds.remove(acceptedMessageIds.first())
+                }
+                while (acceptedSpeechFingerprints.size > 200) {
+                    acceptedSpeechFingerprints.remove(acceptedSpeechFingerprints.keys.first())
+                }
+                true
+            }
         }
+        if (!accepted) return
+        if (queue.size >= 25) queue.poll()
         queue.offer(item)
         _queueSize.value = queue.size
-        if (!paused && !_isSpeaking.value) {
-            speakNext()
-        }
+        speakNext()
+    }
+
+    fun speakPreview(text: String = "Esta é a voz selecionada para o N LIVE.") {
+        val engine = tts ?: return
+        if (!_isReady.value) return
+        val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
+        val previewId = "n_live_voice_preview_${UUID.randomUUID()}"
+        _currentSpokenText.value = text
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, previewId)
     }
 
     fun speakTestSample(originFormat: StreamFormat) {
@@ -125,6 +170,7 @@ class SmartTtsManager(context: Context) {
     }
 
     fun skipCurrent() {
+        synchronized(speechLock) { activeUtteranceId = null }
         tts?.stop()
         _isSpeaking.value = false
         _currentSpokenText.value = null
@@ -134,8 +180,10 @@ class SmartTtsManager(context: Context) {
     fun togglePause(): Boolean {
         paused = !paused
         if (paused) {
+            synchronized(speechLock) { activeUtteranceId = null }
             tts?.stop()
             _isSpeaking.value = false
+            _currentSpokenText.value = null
         } else {
             speakNext()
         }
@@ -145,35 +193,55 @@ class SmartTtsManager(context: Context) {
     fun clearQueue() {
         queue.clear()
         _queueSize.value = 0
+        synchronized(speechLock) { activeUtteranceId = null }
         tts?.stop()
         _isSpeaking.value = false
         _currentSpokenText.value = null
     }
 
+    private fun completeUtterance(utteranceId: String?) {
+        val completed = synchronized(speechLock) {
+            if (utteranceId == null || utteranceId != activeUtteranceId) {
+                false
+            } else {
+                activeUtteranceId = null
+                true
+            }
+        }
+        if (!completed) return
+        _isSpeaking.value = false
+        _currentSpokenText.value = null
+        if (!paused) speakNext()
+    }
+
     private fun speakNext() {
         val engine = tts ?: return
-        if (!_isReady.value || paused) return
-        val next = queue.poll()
-        _queueSize.value = queue.size
-        if (next == null) return
-
-        val originText = if (next.includeOriginPrefix) {
-            when (next.originFormat) {
-                StreamFormat.HORIZONTAL_16_9 -> "Nova mensagem na live horizontal. "
-                StreamFormat.VERTICAL_9_16 -> "Nova mensagem na live vertical. "
+        val next = synchronized(speechLock) {
+            if (!_isReady.value || paused || activeUtteranceId != null) {
+                null
+            } else {
+                queue.poll()?.also { activeUtteranceId = it.id }
             }
-        } else ""
+        } ?: return
+        _queueSize.value = queue.size
 
-        val spoken = "$originText${next.author} disse: ${next.message}"
+        // Only one utterance can own the speech engine at a time. This avoids
+        // QUEUE_FLUSH racing with delayed Android onStart/onDone callbacks.
+        val cleanAuthor = next.author.trim().trimStart('@').trim()
+        val spoken = if (cleanAuthor.isBlank()) next.message.trim() else "@$cleanAuthor falou: ${next.message.trim()}"
         _currentSpokenText.value = spoken
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
         }
-        engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, params, next.id)
+        val result = runCatching {
+            engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, params, next.id)
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (result == TextToSpeech.ERROR) completeUtterance(next.id)
     }
 
     fun release() {
         queue.clear()
+        synchronized(speechLock) { activeUtteranceId = null }
         tts?.stop()
         tts?.shutdown()
         tts = null

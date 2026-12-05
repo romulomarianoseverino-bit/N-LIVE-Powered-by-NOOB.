@@ -40,7 +40,7 @@ data class ClipExportState(
     val progressPercent: Int = 0,
     val lastOutputPath: String? = null,
     val lastMediaStoreUri: String? = null,
-    val statusMessage: String = "Pronto para editar e exportar com Media3"
+    val statusMessage: String = "Pronto para recortar e exportar Shorts"
 )
 
 /**
@@ -161,7 +161,7 @@ class Media3ClipProcessor(private val context: Context) {
             progressPercent = 100,
             lastOutputPath = outFile.absolutePath,
             lastMediaStoreUri = mediaStoreUri,
-            statusMessage = "Corte exportado e salvo no aparelho com sucesso!"
+            statusMessage = "Short recortado e salvo no aparelho com sucesso!"
         )
         Result.success(outFile.absolutePath to mediaStoreUri)
     }
@@ -173,7 +173,7 @@ class Media3ClipProcessor(private val context: Context) {
                 put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/LivePulseStudio")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/N LIVE")
                     put(MediaStore.Video.Media.IS_PENDING, 1)
                 }
             }

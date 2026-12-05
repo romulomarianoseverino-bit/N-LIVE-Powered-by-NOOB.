@@ -38,9 +38,11 @@ import com.example.network.VideoUploadSnippet
 import com.example.network.VideoUploadStatus
 import com.example.network.YouTubeApiService
 import com.example.network.YouTubeOAuthManager
+import com.example.network.YouTubeQuotaPolicy
 import com.example.service.LiveStreamForegroundService
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,6 +83,11 @@ class StudioRepository(
     val preferencesFlow: Flow<StudioPreferences> = prefsRepo.preferencesFlow
     val quotaFlow: Flow<QuotaUsageState> = prefsRepo.quotaUsageFlow
 
+    private val _liveConcurrentViewers = MutableStateFlow<Int?>(null)
+    val liveConcurrentViewers: StateFlow<Int?> = _liveConcurrentViewers.asStateFlow()
+    private val _liveLikeCount = MutableStateFlow<Int?>(null)
+    val liveLikeCount: StateFlow<Int?> = _liveLikeCount.asStateFlow()
+
     private val _accountState = MutableStateFlow(YouTubeAccountState())
     val accountState: StateFlow<YouTubeAccountState> = _accountState.asStateFlow()
 
@@ -119,6 +126,26 @@ class StudioRepository(
         privacyStatus: String,
         thumbnailUri: String?
     ): BroadcastSessionEntity {
+        val blockedUntil = prefsRepo.getYouTubeQuotaBlockedUntilMs()
+        if (blockedUntil != null) {
+            val blockedSession = BroadcastSessionEntity(
+                format = format.name,
+                title = title.ifBlank { "Live ${format.shortLabel}" },
+                description = description,
+                categoryId = categoryId,
+                privacyStatus = privacyStatus,
+                thumbnailUri = thumbnailUri,
+                lifecycleState = StreamLifecycleState.ERROR.name
+            )
+            val blockedId = dao.insertSession(blockedSession)
+            logEvent(
+                "YouTubeAPI",
+                "WARNING",
+                "A cota diária da API do YouTube foi esgotada. O N LIVE suspendeu novas tentativas de criação até a renovação diária."
+            )
+            return blockedSession.copy(id = blockedId)
+        }
+
         val prefs = prefsRepo.preferencesFlow.first()
         val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId)
 
@@ -157,10 +184,22 @@ class StudioRepository(
         )
         val bResp = apiService.insertLiveBroadcast("Bearer $token", body = broadcastReq)
         prefsRepo.recordQuotaUsage(1)
+        val broadcastErrorBody = if (!bResp.isSuccessful) {
+            runCatching { bResp.errorBody()?.string() }.getOrNull()
+        } else null
+        val quotaExceeded = YouTubeQuotaPolicy.isQuotaExceeded(bResp.code(), broadcastErrorBody)
+        if (quotaExceeded) {
+            prefsRepo.blockYouTubeQuotaUntilDailyReset()
+        }
 
         if (!bResp.isSuccessful || bResp.body()?.id == null) {
-            val errBody = bResp.errorBody()?.string().orEmpty()
-            logEvent("YouTubeAPI", "ERROR", "Falha ao criar liveBroadcast (${bResp.code()}): $errBody")
+            // Never persist arbitrary API error bodies; they may contain private server details.
+            val safeMessage = if (quotaExceeded) {
+                "A cota diária da API do YouTube foi esgotada. Novas tentativas de criação foram suspensas até a renovação diária."
+            } else {
+                "Falha ao criar liveBroadcast (HTTP ${bResp.code()})."
+            }
+            logEvent("YouTubeAPI", if (quotaExceeded) "WARNING" else "ERROR", safeMessage)
             val fallback = BroadcastSessionEntity(
                 format = format.name,
                 title = title,
@@ -187,10 +226,51 @@ class StudioRepository(
         prefsRepo.recordQuotaUsage(1)
 
         val stream = sResp.body()
-        val boundResp = if (stream?.id != null) {
+        if (!sResp.isSuccessful || stream?.id.isNullOrBlank()) {
+            // Keep the HTTP status only; never store arbitrary response bodies in local logs.
+            logEvent("YouTubeAPI", "ERROR", "Falha ao criar o fluxo RTMP (HTTP ${sResp.code()}).")
+            val failedSession = BroadcastSessionEntity(
+                youtubeBroadcastId = broadcast.id,
+                format = format.name,
+                title = title,
+                description = description,
+                categoryId = categoryId,
+                privacyStatus = privacyStatus,
+                thumbnailUri = thumbnailUri,
+                lifecycleState = StreamLifecycleState.ERROR.name
+            )
+            val failedId = dao.insertSession(failedSession)
+            return failedSession.copy(id = failedId)
+        }
+
+        val boundResp = runCatching {
             prefsRepo.recordQuotaUsage(1)
-            apiService.bindBroadcastToStream("Bearer $token", broadcastId = broadcast.id!!, streamId = stream.id).body()
-        } else null
+            apiService.bindBroadcastToStream(
+                "Bearer $token",
+                broadcastId = broadcast.id!!,
+                streamId = stream!!.id!!
+            )
+        }.getOrElse { error ->
+            logEvent("YouTubeAPI", "ERROR", "Falha ao vincular live e fluxo RTMP: " + error.localizedMessage)
+            null
+        }?.takeIf { it.isSuccessful }?.body()
+
+        if (boundResp == null) {
+            val failedSession = BroadcastSessionEntity(
+                youtubeBroadcastId = broadcast.id,
+                youtubeStreamId = stream?.id,
+                format = format.name,
+                title = title,
+                description = description,
+                categoryId = categoryId,
+                privacyStatus = privacyStatus,
+                thumbnailUri = thumbnailUri,
+                lifecycleState = StreamLifecycleState.ERROR.name
+            )
+            val failedId = dao.insertSession(failedSession)
+            logEvent("YouTubeAPI", "ERROR", "O YouTube não confirmou o vínculo entre a transmissão e o fluxo RTMP.")
+            return failedSession.copy(id = failedId)
+        }
 
         val ingestion = stream?.cdn?.ingestionInfo
         val fullIngestUrl = if (!ingestion?.ingestionAddress.isNullOrBlank() && !ingestion?.streamName.isNullOrBlank()) {
@@ -216,12 +296,51 @@ class StudioRepository(
             thumbnailUri = thumbnailUri,
             lifecycleState = StreamLifecycleState.PREPARING.name
         )
-        val id = dao.insertSession(saved)
+        val id = dao.insertSession(saved.copy(ingestUrl = null))
         logEvent("YouTubeAPI", "INFO", "Transmissão YouTube criada: ${broadcast.id} (${format.shortLabel})")
         return saved.copy(id = id)
     }
 
-    suspend fun transitionYouTubeBroadcast(session: BroadcastSessionEntity, targetState: StreamLifecycleState) {
+    suspend fun transitionYouTubeBroadcast(
+        session: BroadcastSessionEntity,
+        targetState: StreamLifecycleState
+    ): Result<Unit> {
+        val ytId = session.youtubeBroadcastId
+
+        // The broadcast is created with enableAutoStart=true and enableAutoStop=true.
+        // YouTube therefore performs LIVE when RTMP ingestion starts and COMPLETE
+        // after ingestion stops. Sending explicit transitions here races that
+        // automatic lifecycle and can produce HTTP 403 invalidTransition.
+        // Keep the local lifecycle in sync without duplicating those remote commands.
+        val remoteResult = if (ytId.isNullOrBlank() ||
+            targetState == StreamLifecycleState.LIVE ||
+            targetState == StreamLifecycleState.ENDED
+        ) {
+            Result.success(Unit)
+        } else {
+            val ytStatus = when (targetState) {
+                StreamLifecycleState.TESTING -> "testing"
+                else -> null
+            }
+            if (ytStatus == null) {
+                Result.success(Unit)
+            } else {
+                runCatching {
+                    val prefs = prefsRepo.preferencesFlow.first()
+                    val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId)
+                        ?: throw IllegalStateException("A autenticação do YouTube expirou. Reconecte a conta e tente novamente.")
+                    val response = apiService.transitionBroadcast("Bearer $token", ytStatus, ytId)
+                    if (!response.isSuccessful) {
+                        // Avoid persisting arbitrary server response bodies in session logs or UI state.
+                        throw IllegalStateException(
+                            "O YouTube recusou a transição para $ytStatus (HTTP ${response.code()})."
+                        )
+                    }
+                    prefsRepo.recordQuotaUsage(1)
+                }
+            }
+        }
+
         val updated = session.copy(
             lifecycleState = targetState.name,
             endedAtMs = if (targetState == StreamLifecycleState.ENDED) System.currentTimeMillis() else session.endedAtMs,
@@ -229,27 +348,57 @@ class StudioRepository(
                 ((System.currentTimeMillis() - session.startedAtMs) / 1000L).coerceAtLeast(0L)
             } else session.durationSeconds
         )
-        dao.updateSession(updated)
+        persistSession(updated)
 
-        val ytId = session.youtubeBroadcastId ?: return
-        val ytStatus = when (targetState) {
-            StreamLifecycleState.TESTING -> "testing"
-            StreamLifecycleState.LIVE -> "live"
-            StreamLifecycleState.ENDED -> "complete"
-            else -> return
+        remoteResult.onFailure {
+            logEvent("YouTubeAPI", "ERROR", "Não foi possível atualizar a transmissão ${ytId ?: "local"} para ${targetState.name}: ${it.localizedMessage}")
         }
-        val prefs = prefsRepo.preferencesFlow.first()
-        val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: return
-        runCatching {
-            apiService.transitionBroadcast("Bearer $token", ytStatus, ytId)
-            prefsRepo.recordQuotaUsage(1)
-        }.onFailure {
-            logEvent("YouTubeAPI", "WARN", "Não foi possível transicionar $ytId para $ytStatus: ${it.localizedMessage}")
-        }
+        return remoteResult
     }
 
     suspend fun updateSession(session: BroadcastSessionEntity) {
-        dao.updateSession(session)
+        persistSession(session)
+    }
+
+    /** Keeps RTMP ingest credentials only in the active in-memory session. */
+    private suspend fun persistSession(session: BroadcastSessionEntity) {
+        dao.updateSession(session.copy(ingestUrl = null))
+    }
+
+    /**
+     * Recovers the active chat ID from the broadcast resource when the bind response
+     * did not include it. The caller throttles this lookup to avoid unnecessary quota use.
+     */
+    suspend fun refreshActiveLiveChatId(session: BroadcastSessionEntity): BroadcastSessionEntity {
+        if (!session.activeLiveChatId.isNullOrBlank()) return session
+        val broadcastId = session.youtubeBroadcastId
+        if (broadcastId.isNullOrBlank()) return session
+
+        return runCatching {
+            val prefs = prefsRepo.preferencesFlow.first()
+            val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: return@runCatching session
+            val response = apiService.listLiveBroadcasts(
+                bearer = "Bearer $token",
+                broadcastId = broadcastId
+            )
+            prefsRepo.recordQuotaUsage(1)
+            if (!response.isSuccessful) {
+                logEvent("ChatAPI", "WARN", "Não foi possível recuperar o chat da transmissão (${response.code()}).")
+                return@runCatching session
+            }
+
+            val chatId = response.body()?.items?.firstOrNull()?.snippet?.liveChatId
+            if (chatId.isNullOrBlank()) return@runCatching session
+
+            val updated = session.copy(activeLiveChatId = chatId)
+            persistSession(updated)
+            logEvent("ChatAPI", "INFO", "ID do chat ao vivo recuperado da transmissão.")
+            updated
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            logEvent("ChatAPI", "WARN", "Falha ao recuperar o ID do chat: ${error.localizedMessage}")
+            session
+        }
     }
 
     suspend fun pollYouTubeLiveChat(
@@ -270,8 +419,48 @@ class StudioRepository(
         val body = resp.body() ?: return null
         val format = runCatching { StreamFormat.valueOf(session.format) }.getOrDefault(StreamFormat.HORIZONTAL_16_9)
         body.items.forEach { item ->
-            val text = item.snippet?.displayMessage ?: item.snippet?.textMessageDetails?.messageText ?: ""
+            val snippet = item.snippet
+            val type = snippet?.type.orEmpty()
+            val displayText = snippet?.displayMessage
+                ?: snippet?.textMessageDetails?.messageText
+                ?: ""
             val author = item.authorDetails?.displayName ?: "Espectador"
+            val eventDetails = when (type) {
+                "superChatEvent" -> snippet?.superChatDetails?.let { details ->
+                    listOfNotNull(details.amountDisplayString, details.userComment?.takeIf { it.isNotBlank() }).joinToString(" — ")
+                }.orEmpty()
+                "superStickerEvent" -> snippet?.superStickerDetails?.let { details ->
+                    listOfNotNull(details.amountDisplayString, details.altText?.takeIf { it.isNotBlank() }).joinToString(" — ")
+                }.orEmpty()
+                "newSponsorEvent" -> snippet?.newSponsorDetails?.memberLevelName?.let { "Nível: $it" }.orEmpty()
+                "memberMilestoneChatEvent" -> snippet?.memberMilestoneChatDetails?.let { details ->
+                    listOfNotNull(
+                        details.memberLevelName?.let { "Nível: $it" },
+                        details.memberMonth?.let { "$it meses como membro" },
+                        details.userComment?.takeIf { it.isNotBlank() }
+                    ).joinToString(" — ")
+                }.orEmpty()
+                "membershipGiftingEvent" -> snippet?.membershipGiftingDetails?.let { details ->
+                    listOfNotNull(
+                        details.giftMembershipsCount?.let { "$it presente(s) de membro" },
+                        details.giftMembershipsLevelName?.let { "Nível: $it" }
+                    ).joinToString(" — ")
+                }.orEmpty()
+                "giftMembershipReceivedEvent" -> snippet?.giftMembershipReceivedDetails?.memberLevelName?.let { "Presente recebido — nível: $it" }.orEmpty()
+                "giftEvent" -> snippet?.giftDetails?.let { details ->
+                    listOfNotNull(
+                        details.giftName?.takeIf { it.isNotBlank() },
+                        details.jewelsAmount?.let { "$it Joias" },
+                        details.altText?.takeIf { it.isNotBlank() }
+                    ).joinToString(" — ")
+                }.orEmpty()
+                "fanFundingEvent" -> snippet?.fanFundingEventDetails?.let { details ->
+                    listOfNotNull(details.amountDisplayString, details.userComment?.takeIf { it.isNotBlank() }).joinToString(" — ")
+                }.orEmpty()
+                else -> ""
+            }
+            val messageText = displayText.ifBlank { eventDetails.ifBlank { type } }
+            val isNewMessage = !dao.messageExists(item.id)
             ingestChatMessage(
                 messageId = item.id,
                 sessionId = session.id,
@@ -281,10 +470,33 @@ class StudioRepository(
                 isOwner = item.authorDetails?.isChatOwner == true,
                 isModerator = item.authorDetails?.isChatModerator == true,
                 isSponsor = item.authorDetails?.isChatSponsor == true,
-                text = text,
+                text = messageText,
                 youtubeModerationState = null,
-                youtubePublishedAt = item.snippet?.publishedAt.orEmpty()
+                youtubePublishedAt = snippet?.publishedAt.orEmpty()
             )
+
+            val eventTitle = when (type) {
+                "superChatEvent" -> "Super Chat recebido"
+                "superStickerEvent" -> "Super Sticker recebido"
+                "newSponsorEvent" -> "Novo membro do canal"
+                "memberMilestoneChatEvent" -> "Mensagem de membro"
+                "membershipGiftingEvent" -> "Presentes de membros"
+                "giftMembershipReceivedEvent" -> "Presente de membro recebido"
+                "giftEvent" -> "Presente virtual recebido"
+                "fanFundingEvent" -> "Apoio recebido"
+                else -> null
+            }
+            if (isNewMessage && eventTitle != null) {
+                LiveStreamForegroundService.postChatOrMomentAlert(
+                    context = context,
+                    title = eventTitle,
+                    body = listOf(author, eventDetails.ifBlank { messageText })
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString(" — "),
+                    notificationId = item.id.hashCode() and 0x7fffffff
+                )
+            }
         }
 
         val nextDelay = (body.pollingIntervalMillis ?: 5000L).coerceAtLeast(3000L)
@@ -292,15 +504,34 @@ class StudioRepository(
     }
 
     suspend fun fetchLiveConcurrentViewers(session: BroadcastSessionEntity): Int? {
-        val videoId = session.youtubeBroadcastId ?: return null
+        val videoId = session.youtubeBroadcastId
+        if (videoId.isNullOrBlank()) {
+            _liveConcurrentViewers.value = null
+            _liveLikeCount.value = null
+            return null
+        }
         val prefs = prefsRepo.preferencesFlow.first()
-        val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: return null
+        val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: run { _liveConcurrentViewers.value = null; _liveLikeCount.value = null; return null }
         val resp = apiService.getVideoDetails("Bearer $token", videoId = videoId)
         prefsRepo.recordQuotaUsage(1)
-        val viewers = resp.body()?.items?.firstOrNull()?.liveStreamingDetails?.concurrentViewers?.toIntOrNull()
+        val video = if (resp.isSuccessful) resp.body()?.items?.firstOrNull() else null
+        val viewers = video?.liveStreamingDetails?.concurrentViewers?.toIntOrNull()
+        _liveConcurrentViewers.value = viewers
+        val likes = video?.statistics?.likeCount?.toIntOrNull()
+        val previousLikes = _liveLikeCount.value
+        _liveLikeCount.value = likes
+        if (likes != null && previousLikes != null && likes > previousLikes) {
+            val increase = likes - previousLikes
+            LiveStreamForegroundService.postChatOrMomentAlert(
+                context = context,
+                title = if (increase == 1) "Nova curtida na Live" else "$increase novas curtidas na Live",
+                body = "Total de curtidas: $likes",
+                notificationId = 5002001
+            )
+        }
         if (viewers != null) {
             val peak = maxOf(session.concurrentViewersPeak ?: 0, viewers)
-            dao.updateSession(session.copy(concurrentViewersPeak = peak))
+            persistSession(session.copy(concurrentViewersPeak = peak))
         }
         return viewers
     }
@@ -382,7 +613,7 @@ class StudioRepository(
         // Update session counters
         dao.getSessionById(sessionId)?.let { session ->
             val filteredInc = if (analysis.moderationStatus != ModerationStatus.APPROVED) 1 else 0
-            dao.updateSession(
+            persistSession(
                 session.copy(
                     totalMessagesCount = session.totalMessagesCount + 1,
                     filteredMessagesCount = session.filteredMessagesCount + filteredInc
@@ -392,15 +623,11 @@ class StudioRepository(
 
         // Only approved messages may trigger TTS, notifications, or highlights
         if (analysis.moderationStatus == ModerationStatus.APPROVED) {
-            val shouldSpeak = prefs.ttsEnabled && (
-                !prefs.ttsOnlyImportantAndQuestions ||
-                    analysis.classification == MessageClassification.QUESTION ||
-                    analysis.classification == MessageClassification.IMPORTANT ||
-                    analysis.classification == MessageClassification.EVENT ||
-                    analysis.classification == MessageClassification.REACTION
-                )
+            // Read every message approved by moderation. Restricting TTS to
+            // questions/highlights made ordinary viewers' comments appear to be ignored.
+            val shouldSpeak = prefs.ttsEnabled
 
-            if (shouldSpeak) {
+            if (shouldSpeak && dao.claimMessageForTts(messageId) > 0) {
                 ttsManager.applyConfig(prefs.ttsRate, prefs.ttsPitch, prefs.ttsVolume, prefs.ttsVoiceName)
                 ttsManager.enqueueMessage(
                     TtsQueueItem(
@@ -411,7 +638,6 @@ class StudioRepository(
                         includeOriginPrefix = prefs.ttsReadOriginPrefix
                     )
                 )
-                dao.markMessageReadByTts(messageId)
             }
 
             if (prefs.chatNotificationsEnabled &&
@@ -444,8 +670,8 @@ class StudioRepository(
         }
     }
 
-    suspend fun approveHeldMessageForTts(message: ChatMessageEntity) {
-        dao.updateMessageModeration(message.id, ModerationStatus.APPROVED.name, true)
+    suspend fun approveHeldMessageForTts(message: ChatMessageEntity): Boolean {
+        if (dao.approveMessageForTtsIfUnread(message.id) <= 0) return false
         val prefs = prefsRepo.preferencesFlow.first()
         val format = runCatching { StreamFormat.valueOf(message.originFormat) }.getOrDefault(StreamFormat.HORIZONTAL_16_9)
         ttsManager.applyConfig(prefs.ttsRate, prefs.ttsPitch, prefs.ttsVolume, prefs.ttsVoiceName)
@@ -458,6 +684,7 @@ class StudioRepository(
                 includeOriginPrefix = prefs.ttsReadOriginPrefix
             )
         )
+        return true
     }
 
     suspend fun recordHighlightMoment(
@@ -487,7 +714,7 @@ class StudioRepository(
         )
         val id = dao.insertMoment(moment)
         if (session != null) {
-            dao.updateSession(session.copy(highlightsCount = session.highlightsCount + 1))
+            persistSession(session.copy(highlightsCount = session.highlightsCount + 1))
         }
         return id
     }
@@ -575,7 +802,7 @@ class StudioRepository(
             logEvent("PublishAPI", "INFO", "Vídeo enviado ao YouTube (${done.youtubeVideoId}) — ${newStatus.label}")
             Result.success(done)
         } else {
-            val errMsg = "Erro YouTube (${resp.code()}): ${resp.errorBody()?.string().orEmpty()}"
+            val errMsg = "Erro YouTube (HTTP ${resp.code()})."
             val failed = item.copy(
                 status = PublicationStatus.ERROR.name,
                 lastError = errMsg,

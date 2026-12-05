@@ -1,0 +1,276 @@
+name: Android CI - N LIVE
+
+on:
+  push:
+    branches:
+      - preparacao/correcoes-2026-11-29
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Testes e APKs Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Instalar plataformas Android 35 e 36
+        run: sdkmanager "platforms;android-35" "platforms;android-36"
+
+      - name: Configurar Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      # Mesmo padrão do Guitar Legends:
+      # segredo Base64 -> arquivo temporário protegido -> validação -> Gradle.
+      - name: Preparar e validar chave permanente de assinatura
+        id: prepare_signing
+        if: always() && !cancelled()
+        env:
+          N_LIVE_KEYSTORE_BASE64: ${{ secrets.N_LIVE_KEYSTORE_BASE64 }}
+          N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
+          N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+
+          test -n "${N_LIVE_KEYSTORE_BASE64:-}" || { echo "::error::O segredo N_LIVE_KEYSTORE_BASE64 está vazio ou indisponível."; exit 1; }
+          test -n "${N_LIVE_STORE_PASSWORD:-}" || { echo "::error::O segredo N_LIVE_STORE_PASSWORD está vazio ou indisponível."; exit 1; }
+          test -n "${N_LIVE_KEY_ALIAS:-}" || { echo "::error::O segredo N_LIVE_KEY_ALIAS está vazio ou indisponível."; exit 1; }
+
+          KEYSTORE_PATH="$RUNNER_TEMP/n-live-release.jks"
+          if ! printf '%s' "$N_LIVE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"; then
+            echo "::error::Não foi possível decodificar o keystore Base64."
+            exit 1
+          fi
+          test -s "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+
+          KEYTOOL_LOG="$RUNNER_TEMP/n-live-keytool-check.log"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$N_LIVE_STORE_PASSWORD" >"$KEYTOOL_LOG" 2>&1; then
+            echo "::error::O arquivo foi decodificado, mas a senha do keystore não foi aceita ou o arquivo está inválido."
+            exit 1
+          fi
+
+          if ! keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$N_LIVE_STORE_PASSWORD" >"$KEYTOOL_LOG" 2>&1; then
+            echo "::error::O keystore abriu, mas não foi possível inspecionar suas entradas."
+            exit 1
+          fi
+
+          mapfile -t PRIVATE_KEY_ALIASES < <(awk '
+            /^Alias name: / { alias = substr($0, index($0, ": ") + 2) }
+            /^Entry type: / {
+              entry_type = substr($0, index($0, ": ") + 2)
+              if (entry_type == "PrivateKeyEntry" && alias != "") print alias
+              alias = ""
+            }
+          ' "$KEYTOOL_LOG")
+
+          if [ "${#PRIVATE_KEY_ALIASES[@]}" -ne 1 ]; then
+            echo "::error::Esperada exatamente uma entrada de chave privada; encontradas ${#PRIVATE_KEY_ALIASES[@]}."
+            exit 1
+          fi
+
+          DETECTED_ALIAS="${PRIVATE_KEY_ALIASES[0]}"
+          if [ "$DETECTED_ALIAS" != "$N_LIVE_KEY_ALIAS" ]; then
+            echo "::error::O alias do segredo N_LIVE_KEY_ALIAS não corresponde à única chave privada encontrada no keystore."
+            exit 1
+          fi
+
+          # Testa a senha da chave privada sem alterar o keystore e sem imprimir segredos.
+          cat > "$RUNNER_TEMP/ValidateNLiveKey.java" <<'JAVA'
+          import java.io.FileInputStream;
+          import java.security.Key;
+          import java.security.KeyStore;
+          import java.security.PrivateKey;
+
+          public class ValidateNLiveKey {
+            public static void main(String[] args) throws Exception {
+              String path = System.getenv("KEYSTORE_FILE");
+              String alias = System.getenv("N_LIVE_KEY_ALIAS");
+              char[] storePassword = System.getenv("N_LIVE_STORE_PASSWORD").toCharArray();
+              char[] keyPassword = storePassword.clone();
+              String[] types = {"PKCS12", "JKS"};
+              Exception lastError = null;
+
+              for (String type : types) {
+                try {
+                  KeyStore store = KeyStore.getInstance(type);
+                  try (FileInputStream input = new FileInputStream(path)) {
+                    store.load(input, storePassword);
+                  }
+                  if (!store.containsAlias(alias)) {
+                    throw new IllegalStateException("O alias configurado não existe no keystore.");
+                  }
+                  Key key = store.getKey(alias, keyPassword);
+                  if (!(key instanceof PrivateKey)) {
+                    throw new IllegalStateException("A entrada não contém uma chave privada utilizável.");
+                  }
+                  System.out.println("Validação concluída: formato " + type + ", keystore, alias e senha da chave privada aceitos.");
+                  return;
+                } catch (Exception error) {
+                  lastError = error;
+                }
+              }
+              throw new IllegalStateException(
+                "Não foi possível validar a chave privada. Verifique a senha da chave, o alias e o formato do keystore.",
+                lastError
+              );
+            }
+          }
+          JAVA
+
+          export KEYSTORE_FILE="$KEYSTORE_PATH"
+          javac "$RUNNER_TEMP/ValidateNLiveKey.java"
+          java -cp "$RUNNER_TEMP" ValidateNLiveKey
+
+          echo "N_LIVE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "N_LIVE_KEY_ALIAS=$DETECTED_ALIAS" >> "$GITHUB_ENV"
+          echo "Keystore permanente preparado e validado. Nenhuma senha foi exibida."
+
+      - name: Executar testes unitários
+        id: tests
+        env:
+          N_LIVE_KEYSTORE_PATH: ${{ runner.temp }}/n-live-release.jks
+          N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
+          N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Gerar APK de depuração
+        id: debug_build
+        if: always() && steps.prepare_signing.outcome == 'success' && !cancelled()
+        env:
+          N_LIVE_KEYSTORE_PATH: ${{ runner.temp }}/n-live-release.jks
+          N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
+          N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
+        run: gradle --no-daemon assembleDebug
+
+      - name: Gerar APK de lançamento assinado
+        id: release_build
+        if: always() && steps.prepare_signing.outcome == 'success' && !cancelled()
+        env:
+          N_LIVE_KEYSTORE_PATH: ${{ runner.temp }}/n-live-release.jks
+          N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
+          N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Verificar certificado permanente dos APKs
+        id: verify_signatures
+        if: always() && !cancelled() && (steps.debug_build.outcome == 'success' || steps.release_build.outcome == 'success')
+        env:
+          N_LIVE_KEYSTORE_PATH: ${{ runner.temp }}/n-live-release.jks
+          N_LIVE_STORE_PASSWORD: ${{ secrets.N_LIVE_STORE_PASSWORD }}
+          N_LIVE_KEY_ALIAS: ${{ secrets.N_LIVE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER" || { echo "::error::apksigner não foi encontrado no Android SDK."; exit 1; }
+
+          EXPECTED_CERT="$(keytool -exportcert -alias "$N_LIVE_KEY_ALIAS" -keystore "$N_LIVE_KEYSTORE_PATH" -storepass "$N_LIVE_STORE_PASSWORD" 2>/dev/null | sha256sum | awk '{print tolower($1)}')"
+          test -n "$EXPECTED_CERT" || { echo "::error::Não foi possível calcular a impressão digital da chave permanente."; exit 1; }
+
+          apk_cert_sha256() {
+            local apk_path="$1"
+            local output_file="$RUNNER_TEMP/apksigner-cert-output.txt"
+            if ! "$APKSIGNER" verify --print-certs "$apk_path" >"$output_file" 2>&1; then
+              echo "::error::apksigner recusou o arquivo: $apk_path" >&2
+              cat "$output_file" >&2
+              return 1
+            fi
+            # Extract the 32-byte SHA-256 fingerprint independent of apksigner's
+            # localized label/spacing. SHA-1 fingerprints are shorter and ignored.
+            local digest
+            digest="$(sed -nE 's/.*SHA-256 digest:[[:space:]]*([0-9a-fA-F:]{64,95}).*/\1/p' "$output_file" | tr -d ':' | tr '[:upper:]' '[:lower:]' | awk 'length($0) == 64 { print; exit }')"
+            if ! [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+              # Fallback for apksigner versions that print a colon-separated fingerprint
+              digest="$(awk 'tolower($0) ~ /sha-256/ { for (i=1; i<=NF; i++) if ($i ~ /^([[:xdigit:]]{2}:){31}[[:xdigit:]]{2}$/) { gsub(/:/, "", $i); print tolower($i); exit } }' "$output_file")"
+            fi
+            if ! [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::Não foi possível extrair um SHA-256 válido do certificado de $apk_path." >&2
+              cat "$output_file" >&2
+              return 1
+            fi
+            printf '%s' "$digest"
+          }
+
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$DEBUG_APK" || { echo "::error::APK debug não foi gerado."; exit 1; }
+          test -s "$RELEASE_APK" || { echo "::error::APK release não foi gerado."; exit 1; }
+
+          if ! DEBUG_CERT="$(apk_cert_sha256 "$DEBUG_APK")"; then
+            echo "::error::Falha ao validar o certificado do APK debug."
+            exit 1
+          fi
+          if [ "$DEBUG_CERT" != "$EXPECTED_CERT" ]; then
+            echo "::error::Certificado do APK debug diferente da chave permanente. Esperado: $EXPECTED_CERT; encontrado: $DEBUG_CERT"
+            exit 1
+          fi
+          echo "APK debug: certificado permanente confirmado — SHA-256 $DEBUG_CERT"
+
+          if ! RELEASE_CERT="$(apk_cert_sha256 "$RELEASE_APK")"; then
+            echo "::error::Falha ao validar o certificado do APK release."
+            exit 1
+          fi
+          if [ "$RELEASE_CERT" != "$EXPECTED_CERT" ]; then
+            echo "::error::Certificado do APK release diferente da chave permanente. Esperado: $EXPECTED_CERT; encontrado: $RELEASE_CERT"
+            exit 1
+          fi
+          echo "APK release: certificado permanente confirmado — SHA-256 $RELEASE_CERT"
+
+          echo "Validação concluída: os APKs debug e release usam o certificado permanente configurado."
+
+      - name: Publicar relatórios de testes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorios-testes-android
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publicar APK de depuração
+        if: always() && steps.debug_build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: n-live-apk-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publicar APK de lançamento assinado
+        if: always() && steps.release_build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: n-live-apk-release-assinado
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remover keystore temporário do executor
+        if: always()
+        run: rm -f "$RUNNER_TEMP/n-live-release.jks" "$RUNNER_TEMP/n-live-keytool-check.log" "$RUNNER_TEMP/ValidateNLiveKey.java" "$RUNNER_TEMP/ValidateNLiveKey.class"
