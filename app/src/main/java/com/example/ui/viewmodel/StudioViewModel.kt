@@ -34,6 +34,7 @@ import com.example.media.LiveStreamEngine
 import com.example.diagnostics.StartupFailureRecorder
 import com.example.media.LiveStreamTransportState
 import com.example.service.LiveStreamForegroundService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -541,7 +542,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 text = text,
                 youtubeModerationState = youtubeModerationState
             )
-            _topTopics.value = repo.aiAnalyzer.getTopRecurringTopics(5)
+            _topTopics.value = try {
+                    repo.aiAnalyzer.getTopRecurringTopics(5)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(DIAGNOSTIC_TAG, "Unable to refresh live topics", error)
+                    _topTopics.value
+                }
         }
     }
 
@@ -801,9 +809,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             var nextViewerRefreshAtMs = 0L
             while (isActive) {
                 val now = System.currentTimeMillis()
-                val chatResult = if (!session.activeLiveChatId.isNullOrBlank()) {
-                    repo.pollYouTubeLiveChat(session, nextToken)
-                } else {
+                // A transient HTTP/socket/serialization failure must not terminate
+                // the polling coroutine for the rest of the live session.
+                val chatResult = try {
+                    if (!session.activeLiveChatId.isNullOrBlank()) {
+                        repo.pollYouTubeLiveChat(session, nextToken)
+                    } else {
+                        null
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(DIAGNOSTIC_TAG, "YouTube Live Chat polling failed; will retry", error)
                     null
                 }
 
