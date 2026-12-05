@@ -34,29 +34,23 @@ class LiveHudOverlay(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         setPadding(dp(12), dp(7), dp(12), dp(7))
-        background = panelBackground(0xE8171A20.toInt(), 0xFFFF6A24.toInt(), 22)
+        background = panelBackground(0xE8171B22.toInt(), 0xFF59616D.toInt(), 22)
     }
     private val chatRoot = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(12), dp(10), dp(12), dp(10))
         background = panelBackground(0xF2181D27.toInt(), 0xFF535B68.toInt(), 16)
     }
-    private val channelMark = TextView(context).apply {
-        text = "N"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFE95B20.toInt()) }
-        layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(7) }
-    }
     private val liveDot = TextView(context).apply {
         text = "●"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(0xFFFF3D45.toInt()); gravity = Gravity.CENTER
+        setTextColor(0xFFD45B62.toInt()); gravity = Gravity.CENTER
     }
     private val liveText = TextView(context).apply {
         text = "AO VIVO"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.WHITE); setPadding(dp(3), 0, dp(8), 0)
+        setTextColor(0xFFE7EAF0.toInt()); setPadding(dp(3), 0, dp(8), 0)
     }
     private val viewerIcon = ImageView(context).apply {
-        setImageResource(android.R.drawable.ic_menu_myplaces); setColorFilter(Color.WHITE)
+        setImageResource(android.R.drawable.ic_menu_myplaces); setColorFilter(0xFFB9C0CA.toInt())
         contentDescription = "Espectadores simultâneos"
         layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(8); marginEnd = dp(4) }
     }
@@ -65,14 +59,14 @@ class LiveHudOverlay(
     }
     private val chatToggle = TextView(context).apply {
         text = "CHAT"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        setTextColor(0xFFE5E9EF.toInt()); gravity = Gravity.CENTER
         setPadding(dp(9), dp(6), dp(9), dp(6))
-        background = pillBackground(0xFFDB5B27.toInt())
+        background = panelBackground(0xFF303743.toInt(), 0xFF59616D.toInt(), 18)
         contentDescription = "Abrir ou fechar chat"
     }
     private val chatTitle = TextView(context).apply {
         text = "CHAT AO VIVO  ·  MOVER"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(0xFFFF8A32.toInt()); setPadding(0, 0, 0, dp(7))
+        setTextColor(0xFFD0D6DF.toInt()); setPadding(0, 0, 0, dp(7))
     }
     private val closeChat = TextView(context).apply {
         text = "⌄"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
@@ -92,7 +86,7 @@ class LiveHudOverlay(
     private val sendButton = TextView(context).apply {
         text = "ENVIAR"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(dp(10), dp(8), dp(10), dp(8))
-        background = pillBackground(0xFFE95B20.toInt())
+        background = panelBackground(0xFF394352.toInt(), 0xFF657080.toInt(), 18)
     }
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(12); title = "N LIVE status HUD"
@@ -111,7 +105,6 @@ class LiveHudOverlay(
     private var startY = 0
 
     init {
-        hudRoot.addView(channelMark)
         hudRoot.addView(liveDot)
         hudRoot.addView(liveText)
         hudRoot.addView(viewerIcon)
