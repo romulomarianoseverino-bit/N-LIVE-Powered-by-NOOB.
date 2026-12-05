@@ -641,6 +641,7 @@ class FloatingControlOverlay(
             recording && paused -> "▶"
             recording -> "Ⅱ"
             livePaused -> "▶"
+            !recording && !streaming -> "●"
             else -> "Ⅱ"
         }
         quickPauseButton.contentDescription = when {
@@ -648,7 +649,8 @@ class FloatingControlOverlay(
             recording && paused -> "Retomar gravação local"
             recording -> "Pausar gravação local"
             livePaused -> "Retomar transmissão"
-            else -> "Pausar transmissão"
+            streaming -> "Pausar transmissão"
+            else -> "Aguardando gravação ou transmissão"
         }
         quickPauseButton.setTextColor(if (screenArmed || paused || livePaused) 0xFF42D392.toInt() else 0xFFFF5964.toInt())
         quickPauseButton.isEnabled = screenArmed || recording || (streaming && canPauseLive)
