@@ -56,7 +56,7 @@ class FloatingControlOverlay(
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
-    private val bubbleSize = dp(56)
+    private val bubbleSize = dp(46)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -130,8 +130,8 @@ class FloatingControlOverlay(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(
                 0xFFFF8A00.toInt(),
-                0xFFFF3D71.toInt(),
-                0xFF8B5CF6.toInt()
+                0xFFFF3D3D.toInt(),
+                0xFFE94B16.toInt()
             )
         ).apply {
             shape = GradientDrawable.OVAL
@@ -238,12 +238,13 @@ class FloatingControlOverlay(
     private val diagnosticsDetail = bodyText().apply { visibility = View.GONE }
     private val diagnosticsButton = panelActionButton()
     private val diagnosticsShareButton = panelActionButton()
-    private val quickPauseButton = quickCircleButton("Ⅱ", "Pausar ou retomar transmissão")
+    private val quickPauseButton = quickCircleButton("●", "Iniciar ou pausar gravação")
     private val quickToolsButton = quickCircleButton("⚒", "Abrir ferramentas")
     private val quickStopButton = quickCircleButton("■", "Encerrar transmissão").apply {
         setTextColor(0xFFFF4351.toInt())
     }
-    private val quickBrushButton = quickCircleButton("🖌", "Abrir ferramentas de escova")
+    private val quickBrushButton = quickCircleButton("⌂", "Recolher controles flutuantes")
+    private val quickSettingsButton = quickCircleButton("⚙", "Abrir configurações")
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -433,7 +434,8 @@ class FloatingControlOverlay(
             showPage(Page.SETTINGS)
         }
         quickStopButton.setOnClickListener { onStopLive() }
-        quickBrushButton.setOnClickListener { showPage(Page.SETTINGS) }
+        quickBrushButton.setOnClickListener { showPage(Page.CLOSED) }
+        quickSettingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         recordButton.setOnClickListener {
             onStartRecording()
@@ -514,33 +516,29 @@ class FloatingControlOverlay(
             expandedBottomRow.visibility = View.GONE
             toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
         } else if (page == Page.MAIN) {
-            // Compact landscape panel: preserve the reference arrangement while
-            // reducing visual weight and leaving more of the game visible.
-            toolbar.background = rounded(0xD9101217.toInt(), 22)
-            toolbar.setPadding(dp(10), dp(8), dp(10), dp(8))
-            expandedBottomRow.visibility = View.VISIBLE
-
-            // Upper row: pause | channel logo with timer | tools.
-            val sideSize = dp(62)
-            val centerSize = dp(84)
-            expandedTopRow.addView(quickPauseButton, LinearLayout.LayoutParams(sideSize, sideSize).apply {
-                marginEnd = dp(8)
-            })
-            expandedTopRow.addView(profileBubble, LinearLayout.LayoutParams(centerSize, centerSize))
-            expandedTopRow.addView(quickToolsButton, LinearLayout.LayoutParams(sideSize, sideSize).apply {
-                marginStart = dp(8)
-            })
-            toolbar.addView(expandedTopRow)
-
-            // Lower row: stop live | brush, centered beneath the upper row.
-            expandedBottomRow.setPadding(0, dp(8), 0, dp(2))
-            expandedBottomRow.addView(quickStopButton, LinearLayout.LayoutParams(dp(62), dp(62)).apply {
-                marginEnd = dp(18)
-            })
-            expandedBottomRow.addView(quickBrushButton, LinearLayout.LayoutParams(dp(62), dp(62)).apply {
-                marginStart = dp(18)
-            })
-            toolbar.addView(expandedBottomRow)
+            // Vertical, alternating edge toolbar based on the supplied One UI reference.
+            // Five compact circular actions keep the game visible and preserve their own meanings.
+            toolbar.background = null
+            toolbar.setPadding(0, dp(4), 0, dp(4))
+            expandedBottomRow.visibility = View.GONE
+            val actionSize = dp(46)
+            fun addEdgeAction(button: View, alignEnd: Boolean) {
+                val line = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = if (alignEnd) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.START or Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(dp(112), actionSize).apply {
+                        topMargin = dp(4)
+                        bottomMargin = dp(4)
+                    }
+                }
+                line.addView(button, LinearLayout.LayoutParams(actionSize, actionSize))
+                toolbar.addView(line)
+            }
+            addEdgeAction(quickPauseButton, true)
+            addEdgeAction(quickToolsButton, false)
+            addEdgeAction(profileBubble, true)
+            addEdgeAction(quickBrushButton, false)
+            addEdgeAction(quickSettingsButton, true)
         } else {
             toolbar.background = null
             toolbar.setPadding(0, 0, 0, 0)
@@ -815,13 +813,13 @@ class FloatingControlOverlay(
 
     private fun quickCircleButton(glyph: String, description: String) = TextView(context).apply {
         text = glyph
-        textSize = 28f
+        textSize = 25f
         gravity = Gravity.CENTER
-        setTextColor(0xFFFF7A18.toInt())
+        setTextColor(0xFFFF7417.toInt())
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(0xFF303641.toInt())
-            setStroke(dp(1), 0xFF596273.toInt())
+            setColor(Color.WHITE)
+            setStroke(dp(1), 0xFFFF7417.toInt())
         }
         elevation = dp(4).toFloat()
         isClickable = true
