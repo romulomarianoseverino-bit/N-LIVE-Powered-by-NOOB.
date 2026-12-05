@@ -69,14 +69,15 @@ class LiveHudOverlay(
         setTextColor(0xFFD0D6DF.toInt()); setPadding(0, 0, 0, dp(7))
     }
     private val closeChat = TextView(context).apply {
-        // Keep a dedicated, visible close action in the chat header.
-        // The CHAT chip in the HUD remains the control to reopen it.
-        text = "×"; textSize = 22f; gravity = Gravity.CENTER
-        setTextColor(0xFFE5E9EF.toInt())
-        background = panelBackground(0xFF303743.toInt(), 0xFF59616D.toInt(), 18)
-        contentDescription = "Fechar chat"
+        // Explicit close action, with a readable label instead of an easy-to-miss glyph.
+        text = "FECHAR"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+        setTextColor(0xFFFFFFFF.toInt())
+        setPadding(dp(8), 0, dp(8), 0)
+        background = panelBackground(0xFF3A424E.toInt(), 0xFF7A8493.toInt(), 18)
+        contentDescription = "Fechar painel do chat"
         isClickable = true
         isFocusable = true
+        visibility = View.VISIBLE
     }
     private val messagesBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val emptyChatText = TextView(context).apply {
@@ -131,6 +132,7 @@ class LiveHudOverlay(
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         chatToggle.setOnClickListener { setChatVisible(!chatVisible) }
         closeChat.setOnClickListener { setChatVisible(false) }
+        closeChat.visibility = View.VISIBLE
         sendButton.setOnClickListener { sendCurrentMessage() }
         composer.setOnClickListener { setComposerFocus(true) }
         composer.setOnEditorActionListener { _, actionId, _ ->
@@ -199,6 +201,7 @@ class LiveHudOverlay(
 
     private fun setChatVisible(visible: Boolean) {
         chatVisible = visible
+        chatToggle.text = if (visible) "FECHAR CHAT" else "ABRIR CHAT"
         if (!visible) {
             composer.clearFocus()
             setComposerFocus(false)
