@@ -69,8 +69,14 @@ class LiveHudOverlay(
         setTextColor(0xFFD0D6DF.toInt()); setPadding(0, 0, 0, dp(7))
     }
     private val closeChat = TextView(context).apply {
-        text = "⌄"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-        contentDescription = "Recolher chat"
+        // Keep a dedicated, visible close action in the chat header.
+        // The CHAT chip in the HUD remains the control to reopen it.
+        text = "×"; textSize = 22f; gravity = Gravity.CENTER
+        setTextColor(0xFFE5E9EF.toInt())
+        background = panelBackground(0xFF303743.toInt(), 0xFF59616D.toInt(), 18)
+        contentDescription = "Fechar chat"
+        isClickable = true
+        isFocusable = true
     }
     private val messagesBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val emptyChatText = TextView(context).apply {
@@ -113,7 +119,9 @@ class LiveHudOverlay(
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(closeChat, LinearLayout.LayoutParams(dp(30), dp(30)))
+            addView(closeChat, LinearLayout.LayoutParams(dp(34), dp(30)).apply {
+                marginStart = dp(8)
+            })
         })
         chatRoot.addView(messagesBox, LinearLayout.LayoutParams(-1, -2))
         chatRoot.addView(LinearLayout(context).apply {
