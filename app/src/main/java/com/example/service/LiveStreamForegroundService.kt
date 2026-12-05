@@ -27,6 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -252,7 +253,22 @@ class LiveStreamForegroundService : Service() {
 
     private fun startLiveHudUpdates(app: LivePulseApplication) {
         if (liveHudOverlay == null) {
-            liveHudOverlay = LiveHudOverlay(this)
+            liveHudOverlay = LiveHudOverlay(this) { message ->
+                serviceScope.launch {
+                    val activeSession = app.repository.sessionsFlow.first()
+                        .firstOrNull { it.lifecycleState == "LIVE" }
+                    if (activeSession == null) {
+                        Toast.makeText(this@LiveStreamForegroundService, "Nenhuma live ativa encontrada.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val result = app.repository.sendChatMessageToYouTube(activeSession, message)
+                        result.onSuccess {
+                            Toast.makeText(this@LiveStreamForegroundService, "Comentário enviado ao chat do YouTube.", Toast.LENGTH_SHORT).show()
+                        }.onFailure { error ->
+                            Toast.makeText(this@LiveStreamForegroundService, error.localizedMessage ?: "Não foi possível enviar o comentário.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
             runCatching { liveHudOverlay?.show() }
                 .onFailure { Log.w(TAG, "Unable to attach read-only live HUD", it); liveHudOverlay = null }
         }
