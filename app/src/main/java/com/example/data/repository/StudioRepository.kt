@@ -382,7 +382,7 @@ class StudioRepository(
             )
             prefsRepo.recordQuotaUsage(1)
             if (!response.isSuccessful) {
-                logEvent("ChatAPI", "WARN", "Não foi possível recuperar o chat da transmissão (\${response.code()}).")
+                logEvent("ChatAPI", "WARN", "Não foi possível recuperar o chat da transmissão (${response.code()}).")
                 return@runCatching session
             }
 
@@ -394,7 +394,7 @@ class StudioRepository(
             logEvent("ChatAPI", "INFO", "ID do chat ao vivo recuperado da transmissão.")
             updated
         }.getOrElse { error ->
-            logEvent("ChatAPI", "WARN", "Falha ao recuperar o ID do chat: \${error.localizedMessage}")
+            logEvent("ChatAPI", "WARN", "Falha ao recuperar o ID do chat: ${error.localizedMessage}")
             session
         }
     }
