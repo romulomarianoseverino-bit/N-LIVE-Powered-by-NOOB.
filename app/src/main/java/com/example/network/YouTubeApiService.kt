@@ -31,7 +31,8 @@ interface YouTubeApiService {
         @Header("Authorization") bearer: String,
         @Query("part") part: String = "snippet,status,contentDetails",
         @Query("broadcastStatus") broadcastStatus: String = "all",
-        @Query("maxResults") maxResults: Int = 20
+        @Query("maxResults") maxResults: Int = 20,
+        @Query("id") broadcastId: String? = null
     ): Response<YouTubeListResponse<LiveBroadcastResource>>
 
     @POST("youtube/v3/liveBroadcasts")
