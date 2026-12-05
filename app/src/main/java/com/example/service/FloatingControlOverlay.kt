@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -549,6 +550,10 @@ class FloatingControlOverlay(
         attached = false
     }
 
+    private fun detachFromCurrentParent(view: View) {
+        (view.parent as? ViewGroup)?.removeView(view)
+    }
+
     private fun showPage(next: Page) {
         val previousPage = page
         com.example.diagnostics.StartupFailureRecorder.stage("floating_ui_page_open_requested page=$next")
@@ -556,6 +561,19 @@ class FloatingControlOverlay(
             page = next
             panel.visibility = View.GONE
             settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
+            // Some controls are nested inside temporary row containers in MAIN.
+            // Removing the row from the toolbar does not detach its children.
+            // Detach every reusable view before moving between MAIN/SETTINGS/CLOSED,
+            // otherwise Android throws "The specified child already has a parent"
+            // and the fallback bubble can disappear together with the settings panel.
+            listOf(
+                profileBubble,
+                quickPauseButton,
+                quickToolsButton,
+                quickStopButton,
+                quickBrushButton,
+                quickSettingsButton
+            ).forEach(::detachFromCurrentParent)
             toolbar.removeAllViews()
             expandedTopRow.removeAllViews()
             expandedBottomRow.removeAllViews()
@@ -607,6 +625,7 @@ class FloatingControlOverlay(
                 settingsScroll.visibility = View.GONE
                 panel.visibility = View.GONE
                 toolbar.removeAllViews()
+                detachFromCurrentParent(profileBubble)
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
                 if (attached) root.post { keepWindowOnScreen() }
             }.onFailure { recoveryError ->
