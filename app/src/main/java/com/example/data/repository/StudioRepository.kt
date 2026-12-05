@@ -42,6 +42,7 @@ import com.example.network.YouTubeQuotaPolicy
 import com.example.service.LiveStreamForegroundService
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -394,6 +395,7 @@ class StudioRepository(
             logEvent("ChatAPI", "INFO", "ID do chat ao vivo recuperado da transmissão.")
             updated
         }.getOrElse { error ->
+            if (error is CancellationException) throw error
             logEvent("ChatAPI", "WARN", "Falha ao recuperar o ID do chat: ${error.localizedMessage}")
             session
         }
