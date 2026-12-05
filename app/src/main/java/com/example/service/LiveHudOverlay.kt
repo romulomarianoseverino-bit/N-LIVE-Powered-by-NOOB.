@@ -38,7 +38,7 @@ class LiveHudOverlay(
     }
     private val chatRoot = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(8), dp(7), dp(8), dp(7))
+        setPadding(dp(6), dp(5), dp(6), dp(5))
         background = panelBackground(0xF2181D27.toInt(), 0xFF535B68.toInt(), 16)
     }
     private val liveDot = TextView(context).apply {
@@ -98,7 +98,8 @@ class LiveHudOverlay(
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(12); title = "N LIVE status HUD"
     }
-    private val chatWidth = minOf((context.resources.displayMetrics.widthPixels * 0.68f).toInt(), dp(280)).coerceAtLeast(dp(210))
+    // XRecorder-inspired compact footprint: keep chat narrow so it does not cover gameplay.
+    private val chatWidth = minOf((context.resources.displayMetrics.widthPixels * 0.54f).toInt(), dp(220)).coerceAtLeast(dp(176))
     private val chatParams = overlayParams(chatWidth, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(180); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
@@ -130,7 +131,7 @@ class LiveHudOverlay(
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             addView(messagesBox, android.view.ViewGroup.LayoutParams(-1, -2))
         }
-        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(96)))
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(72)))
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
@@ -196,9 +197,9 @@ class LiveHudOverlay(
         live = isLive
         hudRoot.visibility = if (isLive) View.VISIBLE else View.GONE
         viewerText.text = viewers?.toString() ?: "—"
-        chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
+        chatRoot.visibility = if (isLive && chatVisible && chatRoot.isAttachedToWindow) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
-        val recent = messages.take(4).asReversed()
+        val recent = messages.take(2).asReversed()
         if (recent.isEmpty()) messagesBox.addView(emptyChatText)
         recent.forEach { message ->
             val line = TextView(appContext).apply {
@@ -206,7 +207,7 @@ class LiveHudOverlay(
                     append(message.authorName, android.text.style.StyleSpan(Typeface.BOLD), 0)
                     append(": "); append(message.text)
                 }
-                textSize = 10f; setTextColor(0xFFF1F4F8.toInt())
+                textSize = 9.5f; setTextColor(0xFFF1F4F8.toInt())
                 maxLines = 2; setPadding(0, 0, 0, 0)
             }
             messagesBox.addView(line, LinearLayout.LayoutParams(-1, -2))
@@ -223,9 +224,17 @@ class LiveHudOverlay(
     private fun setChatVisible(visible: Boolean) {
         chatVisible = visible
         chatToggle.text = if (visible) "FECHAR CHAT" else "ABRIR CHAT"
+        // Closing only collapses the chat window. The always-visible HUD toggle remains
+        // attached, so the user can reopen the same chat instead of losing it.
         if (!visible) {
             composer.clearFocus()
             setComposerFocus(false)
+        }
+        if (visible && !chatRoot.isAttachedToWindow) {
+            ensureWindowAttached(
+                chatRoot, chatParams, "LIVE_CHAT_REATTACH_FAILED",
+                "Falha ao reabrir a janela única do chat"
+            )
         }
         if (chatRoot.isAttachedToWindow) chatRoot.visibility = if (live && visible) View.VISIBLE else View.GONE
     }
