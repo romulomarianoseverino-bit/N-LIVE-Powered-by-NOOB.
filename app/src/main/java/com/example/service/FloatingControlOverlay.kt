@@ -563,7 +563,7 @@ class FloatingControlOverlay(
             // made both the main controls and the route into settings disappear.
             panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
             settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
-            settingsPanel.visibility = View.VISIBLE
+            settingsPanel.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
             // Some controls are nested inside temporary row containers in MAIN.
             // Removing the row from the toolbar does not detach its children.
             // Detach every reusable view before moving between MAIN/SETTINGS/CLOSED,
