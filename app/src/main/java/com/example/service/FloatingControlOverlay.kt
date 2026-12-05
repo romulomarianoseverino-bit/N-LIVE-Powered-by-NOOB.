@@ -841,9 +841,10 @@ class FloatingControlOverlay(
                     when (page) {
                         Page.CLOSED -> showPage(Page.MAIN)
                         Page.MAIN -> showPage(Page.CLOSED)
-                        // The bubble is the persistent anchor while tools are open.
-                        // Tapping it must not dismiss the settings panel.
-                        Page.SETTINGS -> Unit
+                        // The bubble remains a navigation anchor on every page.
+                        // From settings, one tap returns to the main controls instead
+                        // of leaving the user trapped on the tools page.
+                        Page.SETTINGS -> showPage(Page.MAIN)
                     }
                 }
                 return true
