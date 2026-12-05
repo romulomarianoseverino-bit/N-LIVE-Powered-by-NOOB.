@@ -337,15 +337,20 @@ class LiveStreamForegroundService : Service() {
             combine(
                 app.repository.sessionsFlow,
                 app.repository.approvedMessagesFlow,
-                app.repository.liveConcurrentViewers
-            ) { sessions, messages, viewers ->
+                app.repository.liveConcurrentViewers,
+                app.liveStreamEngine.state
+            ) { sessions, messages, viewers, engineState ->
+                // The engine is authoritative for the actual transmission state.
+                // A stale repository session marked LIVE must not keep the AO VIVO
+                // overlay on screen after RTMP has stopped.
                 val liveSession = sessions.firstOrNull { it.lifecycleState == "LIVE" }
+                    .takeIf { engineState.isStreaming }
                 val sessionId = liveSession?.id
                 val recentMessages = if (sessionId == null) emptyList()
                     else messages.asSequence()
                         .filter { it.sessionId == sessionId }
                         .sortedByDescending { it.receivedAtMs }
-                        .take(3)
+                        .take(2)
                         .toList()
                 Triple(if (liveSession != null) viewers else null, recentMessages, liveSession != null)
             }.collect { (viewers, messages, isLive) ->
