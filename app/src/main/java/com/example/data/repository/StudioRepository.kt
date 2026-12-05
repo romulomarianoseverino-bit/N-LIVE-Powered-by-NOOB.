@@ -364,6 +364,41 @@ class StudioRepository(
         dao.updateSession(session.copy(ingestUrl = null))
     }
 
+    /**
+     * Recovers the active chat ID from the broadcast resource when the bind response
+     * did not include it. The caller throttles this lookup to avoid unnecessary quota use.
+     */
+    suspend fun refreshActiveLiveChatId(session: BroadcastSessionEntity): BroadcastSessionEntity {
+        if (!session.activeLiveChatId.isNullOrBlank()) return session
+        val broadcastId = session.youtubeBroadcastId
+        if (broadcastId.isNullOrBlank()) return session
+
+        return runCatching {
+            val prefs = prefsRepo.preferencesFlow.first()
+            val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId) ?: return@runCatching session
+            val response = apiService.listLiveBroadcasts(
+                bearer = "Bearer $token",
+                broadcastId = broadcastId
+            )
+            prefsRepo.recordQuotaUsage(1)
+            if (!response.isSuccessful) {
+                logEvent("ChatAPI", "WARN", "Não foi possível recuperar o chat da transmissão (\${response.code()}).")
+                return@runCatching session
+            }
+
+            val chatId = response.body()?.items?.firstOrNull()?.snippet?.liveChatId
+            if (chatId.isNullOrBlank()) return@runCatching session
+
+            val updated = session.copy(activeLiveChatId = chatId)
+            persistSession(updated)
+            logEvent("ChatAPI", "INFO", "ID do chat ao vivo recuperado da transmissão.")
+            updated
+        }.getOrElse { error ->
+            logEvent("ChatAPI", "WARN", "Falha ao recuperar o ID do chat: \${error.localizedMessage}")
+            session
+        }
+    }
+
     suspend fun pollYouTubeLiveChat(
         session: BroadcastSessionEntity,
         pageToken: String?
