@@ -453,7 +453,14 @@ class FloatingControlOverlay(
         quickToolsButton.setOnClickListener {
             showPage(Page.SETTINGS)
         }
-        quickStopButton.setOnClickListener { onStopLive() }
+        quickStopButton.setOnClickListener {
+            val (recording, _, streaming) = stateProvider()
+            when {
+                streaming -> onStopLive()
+                recording -> onStopRecording()
+            }
+            refresh()
+        }
         quickBrushButton.setOnClickListener { showPage(Page.CLOSED) }
         quickSettingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
@@ -561,7 +568,7 @@ class FloatingControlOverlay(
             page = next
             // Each page owns its own content surface. Hiding MAIN unconditionally
             // made both the main controls and the route into settings disappear.
-            panel.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
+            panel.visibility = View.GONE // The approved floating layout has no large controls panel.
             settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
             settingsPanel.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
             // Some controls are nested inside temporary row containers in MAIN.
@@ -758,6 +765,8 @@ class FloatingControlOverlay(
         quickPauseButton.setTextColor(if (screenArmed || paused || livePaused) 0xFF42D392.toInt() else 0xFFFF5964.toInt())
         quickPauseButton.isEnabled = screenArmed || recording || (streaming && canPauseLive)
         quickPauseButton.alpha = if (quickPauseButton.isEnabled) 1f else 0.45f
+        quickStopButton.isEnabled = streaming || recording
+        quickStopButton.alpha = if (quickStopButton.isEnabled) 1f else 0.45f
         settingsLivePauseButton.text = livePauseButton.text
         settingsLivePauseButton.isEnabled = streaming && canPauseLive
         settingsLivePauseButton.alpha = if (settingsLivePauseButton.isEnabled) 1f else 0.5f
