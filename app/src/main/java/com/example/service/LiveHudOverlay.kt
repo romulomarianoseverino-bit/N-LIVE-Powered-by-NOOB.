@@ -26,8 +26,8 @@ class LiveHudOverlay(context: Context) {
     private val header = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        setPadding(dp(12), dp(5), dp(12), dp(5))
-        background = pillBackground(0xB8171A20.toInt())
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        background = pillBackground(0xD8171A20.toInt())
     }
     private val channelMark = TextView(context).apply {
         text = "N"
@@ -60,22 +60,35 @@ class LiveHudOverlay(context: Context) {
         setImageResource(android.R.drawable.ic_menu_myplaces)
         setColorFilter(Color.WHITE)
         contentDescription = "Espectadores simultâneos"
-        layoutParams = LinearLayout.LayoutParams(dp(23), dp(23)).apply {
-            marginStart = dp(10)
-            marginEnd = dp(3)
+        layoutParams = LinearLayout.LayoutParams(dp(29), dp(29)).apply {
+            marginStart = dp(12)
+            marginEnd = dp(5)
         }
     }
     private val viewerText = TextView(context).apply {
         text = "—"
-        textSize = 13f
+        textSize = 18f
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(Color.WHITE)
+    }
+    private val chatTitle = TextView(context).apply {
+        text = "CHAT AO VIVO"
+        textSize = 12f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(0xFFFF8A32.toInt())
+        setPadding(0, 0, 0, dp(5))
+    }
+    private val emptyChatText = TextView(context).apply {
+        text = "Aguardando mensagens do chat..."
+        textSize = 13f
+        setTextColor(0xFFD9DEE7.toInt())
+        setPadding(0, dp(3), 0, dp(3))
     }
     private val chatContainer = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.BOTTOM or Gravity.START
-        setPadding(dp(10), dp(5), dp(10), dp(5))
-        background = pillBackground(0x7A11151D.toInt())
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = pillBackground(0xD911151D.toInt())
     }
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,
@@ -92,7 +105,6 @@ class LiveHudOverlay(context: Context) {
     private var attached = false
 
     init {
-        header.background = null
         header.addView(liveDot)
         header.addView(liveText)
         header.addView(viewerIcon)
@@ -101,8 +113,10 @@ class LiveHudOverlay(context: Context) {
             topMargin = dp(18)
             leftMargin = dp(14)
         })
+        chatContainer.addView(chatTitle, LinearLayout.LayoutParams(-1, -2))
+        chatContainer.addView(emptyChatText, LinearLayout.LayoutParams(-1, -2))
         root.addView(chatContainer, FrameLayout.LayoutParams(
-            (context.resources.displayMetrics.widthPixels * 0.78f).toInt(),
+            (context.resources.displayMetrics.widthPixels * 0.84f).toInt(),
             -2,
             Gravity.BOTTOM or Gravity.START
         ).apply {
@@ -120,9 +134,13 @@ class LiveHudOverlay(context: Context) {
     fun update(viewers: Int?, messages: List<ChatMessageEntity>, isLive: Boolean) {
         root.visibility = if (isLive) View.VISIBLE else View.GONE
         viewerText.text = viewers?.toString() ?: "—"
+        chatContainer.visibility = if (isLive) View.VISIBLE else View.GONE
         chatContainer.removeAllViews()
+        chatContainer.addView(chatTitle, LinearLayout.LayoutParams(-1, -2))
         val recent = messages.take(3).asReversed()
-        chatContainer.visibility = if (recent.isEmpty()) View.GONE else View.VISIBLE
+        if (recent.isEmpty()) {
+            chatContainer.addView(emptyChatText, LinearLayout.LayoutParams(-1, -2))
+        }
         recent.forEach { message ->
             val line = TextView(appContext).apply {
                 text = android.text.SpannableStringBuilder().apply {
@@ -130,7 +148,7 @@ class LiveHudOverlay(context: Context) {
                     append(": ")
                     append(message.text)
                 }
-                textSize = 11f
+                textSize = 14f
                 setTextColor(0xFFF1F4F8.toInt())
                 setShadowLayer(2f, 1f, 1f, Color.BLACK)
                 maxLines = 2
