@@ -588,28 +588,37 @@ class FloatingControlOverlay(
                 params.x = if (dockedToRight) (screenWidth - bubbleSize).coerceAtLeast(0) else 0
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             } else if (page == Page.MAIN) {
+                // Match the approved compact N LIVE arrangement:
+                // pause — bubble — tools on the first row; stop — retract on the second.
+                // Do not stack controls in a tall column above the bubble.
                 toolbar.background = null
-                toolbar.setPadding(0, dp(4), 0, dp(4))
-                expandedBottomRow.visibility = View.GONE
+                toolbar.setPadding(dp(4), dp(4), dp(4), dp(4))
                 val actionSize = dp(46)
-                fun addEdgeAction(button: View, alignEnd: Boolean) {
-                    val line = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = if (alignEnd) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.START or Gravity.CENTER_VERTICAL
-                        layoutParams = LinearLayout.LayoutParams(dp(112), actionSize).apply {
-                            topMargin = dp(4)
-                            bottomMargin = dp(4)
-                        }
-                    }
-                    line.addView(button, LinearLayout.LayoutParams(actionSize, actionSize))
-                    toolbar.addView(line)
+                val horizontalGap = dp(8)
+                val rowParams = LinearLayout.LayoutParams(-2, actionSize).apply {
+                    marginStart = horizontalGap / 2
+                    marginEnd = horizontalGap / 2
+                    topMargin = dp(4)
+                    bottomMargin = dp(4)
                 }
-                addEdgeAction(quickPauseButton, dockedToRight)
-                addEdgeAction(quickStopButton, dockedToRight)
-                addEdgeAction(quickToolsButton, !dockedToRight)
-                addEdgeAction(profileBubble, dockedToRight)
-                addEdgeAction(quickBrushButton, !dockedToRight)
-                addEdgeAction(quickSettingsButton, dockedToRight)
+                expandedTopRow.gravity = Gravity.CENTER
+                expandedBottomRow.gravity = Gravity.CENTER
+                expandedTopRow.addView(quickPauseButton, LinearLayout.LayoutParams(actionSize, actionSize).apply {
+                    marginEnd = horizontalGap
+                })
+                expandedTopRow.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+                expandedTopRow.addView(quickToolsButton, LinearLayout.LayoutParams(actionSize, actionSize).apply {
+                    marginStart = horizontalGap
+                })
+                expandedBottomRow.addView(quickStopButton, rowParams)
+                expandedBottomRow.addView(quickBrushButton, rowParams)
+                toolbar.addView(expandedTopRow)
+                toolbar.addView(expandedBottomRow)
+                expandedBottomRow.visibility = View.VISIBLE
+                // When opened from the right edge, keep the whole cluster on-screen.
+                val screenWidth = context.resources.displayMetrics.widthPixels
+                val clusterWidth = dp(46 * 3 + 8 * 2 + 8)
+                params.x = if (dockedToRight) (screenWidth - clusterWidth).coerceAtLeast(0) else 0
             } else {
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
