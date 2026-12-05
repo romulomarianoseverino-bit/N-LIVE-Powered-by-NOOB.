@@ -410,6 +410,13 @@ class StudioRepository(
                     ).joinToString(" — ")
                 }.orEmpty()
                 "giftMembershipReceivedEvent" -> snippet?.giftMembershipReceivedDetails?.memberLevelName?.let { "Presente recebido — nível: $it" }.orEmpty()
+                "giftEvent" -> snippet?.giftDetails?.let { details ->
+                    listOfNotNull(
+                        details.giftName?.takeIf { it.isNotBlank() },
+                        details.jewelsAmount?.let { "$it Joias" },
+                        details.altText?.takeIf { it.isNotBlank() }
+                    ).joinToString(" — ")
+                }.orEmpty()
                 "fanFundingEvent" -> snippet?.fanFundingEventDetails?.let { details ->
                     listOfNotNull(details.amountDisplayString, details.userComment?.takeIf { it.isNotBlank() }).joinToString(" — ")
                 }.orEmpty()
@@ -438,6 +445,7 @@ class StudioRepository(
                 "memberMilestoneChatEvent" -> "Mensagem de membro"
                 "membershipGiftingEvent" -> "Presentes de membros"
                 "giftMembershipReceivedEvent" -> "Presente de membro recebido"
+                "giftEvent" -> "Presente virtual recebido"
                 "fanFundingEvent" -> "Apoio recebido"
                 else -> null
             }
