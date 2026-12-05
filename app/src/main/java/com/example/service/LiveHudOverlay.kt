@@ -7,171 +7,235 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.content.Context.INPUT_METHOD_SERVICE
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.data.local.ChatMessageEntity
+import kotlin.math.abs
 
 /**
- * Read-only HUD over the captured game screen.
- * Touches pass through to the game; the floating controls remain independently interactive.
+ * Compact live HUD. The status chip and chat use independent overlay windows,
+ * so only visible controls receive touches and the game remains touchable elsewhere.
  */
-class LiveHudOverlay(context: Context) {
+class LiveHudOverlay(
+    context: Context,
+    private val onSendMessage: (String) -> Unit
+) {
     private val appContext = context.applicationContext
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val root = FrameLayout(context)
-    private val header = LinearLayout(context).apply {
+    private val hudRoot = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         setPadding(dp(12), dp(7), dp(12), dp(7))
-        background = GradientDrawable().apply {
-            setColor(0xE8171A20.toInt())
-            cornerRadius = dp(22).toFloat()
-            setStroke(dp(1), 0xFFFF6A24.toInt())
-        }
+        background = panelBackground(0xE8171A20.toInt(), 0xFFFF6A24.toInt(), 22)
+    }
+    private val chatRoot = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = panelBackground(0xF2181D27.toInt(), 0xFF535B68.toInt(), 16)
     }
     private val channelMark = TextView(context).apply {
-        text = "N"
-        textSize = 11f
-        typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        setTextColor(Color.WHITE)
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(0xFFE95B20.toInt())
-        }
+        text = "N"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFE95B20.toInt()) }
         layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(7) }
     }
     private val liveDot = TextView(context).apply {
-        text = "●"
-        textSize = 12f
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(0xFFFF3D45.toInt())
-        gravity = Gravity.CENTER
-        layoutParams = LinearLayout.LayoutParams(dp(16), dp(24))
+        text = "●"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(0xFFFF3D45.toInt()); gravity = Gravity.CENTER
     }
     private val liveText = TextView(context).apply {
-        text = "AO VIVO"
-        textSize = 13f
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.WHITE)
-        setPadding(dp(3), 0, dp(8), 0)
+        text = "AO VIVO"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.WHITE); setPadding(dp(3), 0, dp(8), 0)
     }
     private val viewerIcon = ImageView(context).apply {
-        setImageResource(android.R.drawable.ic_menu_myplaces)
-        setColorFilter(Color.WHITE)
+        setImageResource(android.R.drawable.ic_menu_myplaces); setColorFilter(Color.WHITE)
         contentDescription = "Espectadores simultâneos"
-        layoutParams = LinearLayout.LayoutParams(dp(29), dp(29)).apply {
-            marginStart = dp(12)
-            marginEnd = dp(5)
-        }
+        layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(8); marginEnd = dp(4) }
     }
     private val viewerText = TextView(context).apply {
-        text = "—"
-        textSize = 18f
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.WHITE)
+        text = "—"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+    }
+    private val chatToggle = TextView(context).apply {
+        text = "CHAT"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        setPadding(dp(9), dp(6), dp(9), dp(6))
+        background = pillBackground(0xFFDB5B27.toInt())
+        contentDescription = "Abrir ou fechar chat"
     }
     private val chatTitle = TextView(context).apply {
-        text = "CHAT AO VIVO"
-        textSize = 12f
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(0xFFFF8A32.toInt())
-        setPadding(0, 0, 0, dp(5))
+        text = "CHAT AO VIVO  ·  MOVER"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(0xFFFF8A32.toInt()); setPadding(0, 0, 0, dp(7))
     }
+    private val closeChat = TextView(context).apply {
+        text = "⌄"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+        contentDescription = "Recolher chat"
+    }
+    private val messagesBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val emptyChatText = TextView(context).apply {
-        text = "Aguardando mensagens do chat..."
-        textSize = 13f
-        setTextColor(0xFFD9DEE7.toInt())
-        setPadding(0, dp(3), 0, dp(3))
+        text = "Aguardando mensagens do chat..."; textSize = 13f
+        setTextColor(0xFFD9DEE7.toInt()); setPadding(0, dp(3), 0, dp(3))
     }
-    private val chatContainer = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.BOTTOM or Gravity.START
-        setPadding(dp(12), dp(10), dp(12), dp(10))
-        background = pillBackground(0xD911151D.toInt())
+    private val composer = EditText(context).apply {
+        hint = "Comentar na live…"; textSize = 14f; maxLines = 3; setTextColor(Color.WHITE)
+        setHintTextColor(0xFFADB5C2.toInt()); setPadding(dp(9), dp(7), dp(9), dp(7))
+        background = panelBackground(0xFF252C38.toInt(), 0xFF626C7B.toInt(), 10)
+        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
     }
-    private val params = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.MATCH_PARENT,
-        WindowManager.LayoutParams.MATCH_PARENT,
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-        PixelFormat.TRANSLUCENT
-    ).apply {
-        gravity = Gravity.TOP or Gravity.START
-        title = "N LIVE YouTube HUD"
+    private val sendButton = TextView(context).apply {
+        text = "ENVIAR"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(dp(10), dp(8), dp(10), dp(8))
+        background = pillBackground(0xFFE95B20.toInt())
+    }
+    private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(12); title = "N LIVE status HUD"
+    }
+    private val chatParams = overlayParams((context.resources.displayMetrics.widthPixels * 0.84f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+        gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(92); title = "N LIVE live chat"
+        softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
+    private var chatVisible = true
+    private var live = false
+    private var dragging = false
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var startX = 0
+    private var startY = 0
 
     init {
-        header.addView(channelMark)
-        header.addView(liveDot)
-        header.addView(liveText)
-        header.addView(viewerIcon)
-        header.addView(viewerText)
-        root.addView(header, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(12)
+        hudRoot.addView(channelMark)
+        hudRoot.addView(liveDot)
+        hudRoot.addView(liveText)
+        hudRoot.addView(viewerIcon)
+        hudRoot.addView(viewerText)
+        hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+        chatRoot.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(closeChat, LinearLayout.LayoutParams(dp(30), dp(30)))
         })
-        chatContainer.addView(chatTitle, LinearLayout.LayoutParams(-1, -2))
-        chatContainer.addView(emptyChatText, LinearLayout.LayoutParams(-1, -2))
-        root.addView(chatContainer, FrameLayout.LayoutParams(
-            (context.resources.displayMetrics.widthPixels * 0.84f).toInt(),
-            -2,
-            Gravity.BOTTOM or Gravity.START
-        ).apply {
-            leftMargin = dp(12)
-            bottomMargin = dp(82)
-        })
+        chatRoot.addView(messagesBox, LinearLayout.LayoutParams(-1, -2))
+        chatRoot.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(sendButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        chatToggle.setOnClickListener { setChatVisible(!chatVisible) }
+        closeChat.setOnClickListener { setChatVisible(false) }
+        sendButton.setOnClickListener { sendCurrentMessage() }
+        composer.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendCurrentMessage(); true } else false
+        }
+        chatTitle.setOnTouchListener { _, event -> handleDrag(event, chatParams, chatRoot) }
     }
 
     fun show() {
         if (attached) return
-        windowManager.addView(root, params)
+        windowManager.addView(hudRoot, hudParams)
+        windowManager.addView(chatRoot, chatParams)
         attached = true
     }
 
     fun update(viewers: Int?, messages: List<ChatMessageEntity>, isLive: Boolean) {
-        root.visibility = if (isLive) View.VISIBLE else View.GONE
+        live = isLive
+        hudRoot.visibility = if (isLive) View.VISIBLE else View.GONE
         viewerText.text = viewers?.toString() ?: "—"
-        chatContainer.visibility = if (isLive) View.VISIBLE else View.GONE
-        chatContainer.removeAllViews()
-        chatContainer.addView(chatTitle, LinearLayout.LayoutParams(-1, -2))
-        val recent = messages.take(3).asReversed()
-        if (recent.isEmpty()) {
-            chatContainer.addView(emptyChatText, LinearLayout.LayoutParams(-1, -2))
-        }
+        chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
+        messagesBox.removeAllViews()
+        val recent = messages.take(5).asReversed()
+        if (recent.isEmpty()) messagesBox.addView(emptyChatText)
         recent.forEach { message ->
             val line = TextView(appContext).apply {
                 text = android.text.SpannableStringBuilder().apply {
                     append(message.authorName, android.text.style.StyleSpan(Typeface.BOLD), 0)
-                    append(": ")
-                    append(message.text)
+                    append(": "); append(message.text)
                 }
-                textSize = 14f
-                setTextColor(0xFFF1F4F8.toInt())
-                setShadowLayer(2f, 1f, 1f, Color.BLACK)
-                maxLines = 2
-                setPadding(0, dp(2), 0, dp(2))
+                textSize = 13f; setTextColor(0xFFF1F4F8.toInt())
+                maxLines = 3; setPadding(0, dp(2), 0, dp(2))
             }
-            chatContainer.addView(line, LinearLayout.LayoutParams(-1, -2))
+            messagesBox.addView(line, LinearLayout.LayoutParams(-1, -2))
         }
     }
 
     fun hide() {
         if (!attached) return
-        runCatching { windowManager.removeView(root) }
+        hideKeyboard()
+        runCatching { windowManager.removeView(chatRoot) }
+        runCatching { windowManager.removeView(hudRoot) }
         attached = false
     }
 
-    private fun pillBackground(color: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(14).toFloat()
+    private fun setChatVisible(visible: Boolean) {
+        chatVisible = visible
+        if (attached) chatRoot.visibility = if (live && visible) View.VISIBLE else View.GONE
     }
 
+    private fun sendCurrentMessage() {
+        val message = composer.text?.toString()?.trim().orEmpty()
+        if (message.isBlank()) return
+        onSendMessage(message)
+        composer.text?.clear()
+        composer.clearFocus()
+        setComposerFocus(false)
+    }
+
+    private fun setComposerFocus(focus: Boolean) {
+        val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        chatParams.flags = if (focus) flags else flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        runCatching { windowManager.updateViewLayout(chatRoot, chatParams) }
+        if (focus) {
+            composer.requestFocus()
+            composer.post { (appContext.getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(composer, InputMethodManager.SHOW_IMPLICIT) }
+        } else hideKeyboard()
+    }
+
+    private fun hideKeyboard() {
+        runCatching { (appContext.getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(composer.windowToken, 0) }
+    }
+
+    private fun handleDrag(event: MotionEvent, params: WindowManager.LayoutParams, view: View): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                dragging = false; downRawX = event.rawX; downRawY = event.rawY
+                startX = params.x; startY = params.y
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (event.rawX - downRawX).toInt()
+                val dy = (event.rawY - downRawY).toInt()
+                if (abs(dx) + abs(dy) > dp(5)) dragging = true
+                if (dragging) {
+                    params.x = startX + dx
+                    params.y = startY + dy
+                    runCatching { windowManager.updateViewLayout(view, params) }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> return true
+        }
+        return true
+    }
+
+    private fun overlayParams(width: Int, height: Int) = WindowManager.LayoutParams(
+        width, height,
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT
+    )
+
+    private fun panelBackground(color: Int, stroke: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), stroke)
+    }
+    private fun pillBackground(color: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(20).toFloat()
+    }
     private fun dp(value: Int): Int = (value * appContext.resources.displayMetrics.density).toInt()
 }
