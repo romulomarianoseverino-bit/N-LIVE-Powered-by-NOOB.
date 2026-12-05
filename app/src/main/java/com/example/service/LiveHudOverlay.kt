@@ -26,7 +26,8 @@ import kotlin.math.abs
  */
 class LiveHudOverlay(
     context: Context,
-    private val onSendMessage: (String) -> Unit
+    private val onSendMessage: (String) -> Unit,
+    private val onStopLive: () -> Unit
 ) {
     private val appContext = context.applicationContext
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -56,6 +57,14 @@ class LiveHudOverlay(
     }
     private val viewerText = TextView(context).apply {
         text = "—"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+    }
+    private val stopLiveButton = TextView(context).apply {
+        text = "ENCERRAR"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        setPadding(dp(7), dp(6), dp(7), dp(6))
+        background = panelBackground(0xFF8E2630.toInt(), 0xFFE15A63.toInt(), 18)
+        contentDescription = "Encerrar transmissão ao vivo"
+        setOnClickListener { onStopLive() }
     }
     private val chatToggle = TextView(context).apply {
         text = "FECHAR CHAT"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
@@ -118,6 +127,7 @@ class LiveHudOverlay(
         hudRoot.addView(liveText)
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
+        hudRoot.addView(stopLiveButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -196,6 +206,7 @@ class LiveHudOverlay(
     fun update(viewers: Int?, messages: List<ChatMessageEntity>, isLive: Boolean) {
         live = isLive
         hudRoot.visibility = if (isLive) View.VISIBLE else View.GONE
+        stopLiveButton.visibility = if (isLive) View.VISIBLE else View.GONE
         viewerText.text = viewers?.toString() ?: "—"
         chatRoot.visibility = if (isLive && chatVisible && chatRoot.isAttachedToWindow) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
