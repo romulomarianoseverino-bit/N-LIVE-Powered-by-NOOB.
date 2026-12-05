@@ -129,9 +129,9 @@ class FloatingControlOverlay(
         background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(
-                0xFFFF8A00.toInt(),
-                0xFFFF3D3D.toInt(),
-                0xFFE94B16.toInt()
+                0xFFFF861F.toInt(),
+                0xFFFF3D68.toInt(),
+                0xFFB34CFF.toInt()
             )
         ).apply {
             shape = GradientDrawable.OVAL
@@ -188,7 +188,7 @@ class FloatingControlOverlay(
         background = GradientDrawable().apply {
             setColor(0xF21B1E23.toInt())
             cornerRadius = dp(28).toFloat()
-            setStroke(dp(1), 0xFFFF7417.toInt())
+            setStroke(dp(1), 0xFF4A5059.toInt())
         }
         layoutParams = LinearLayout.LayoutParams(
             (context.resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(260)),
@@ -315,8 +315,8 @@ class FloatingControlOverlay(
             addView(closeSettingsButton)
         }
         settingsTitle.text = "Ferramentas"
-        settingsTitle.setTextColor(0xFF20242B.toInt())
-        closeSettingsButton.setTextColor(0xFF20242B.toInt())
+        settingsTitle.setTextColor(0xFFF1F2F4.toInt())
+        closeSettingsButton.setTextColor(0xFFF1F2F4.toInt())
         settingsPanel.addView(settingsHeader)
         val toolsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -403,7 +403,7 @@ class FloatingControlOverlay(
         shareLiveButton.text = "Compartilhar minha Live"
         shareLiveButton.background = GradientDrawable().apply {
             setColor(0xFF302319.toInt())
-            setStroke(dp(1), 0xFF9B5425.toInt())
+            setStroke(dp(1), 0xFFFF861F.toInt())
             cornerRadius = dp(28).toFloat()
         }
         shareLiveButton.setTextColor(0xFFFFA45B.toInt())
@@ -828,8 +828,8 @@ class FloatingControlOverlay(
         setTextColor(0xFFFF7417.toInt())
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.WHITE)
-            setStroke(dp(1), 0xFFFF7417.toInt())
+            setColor(0xFF303641.toInt())
+            setStroke(dp(1), 0xFF596273.toInt())
         }
         elevation = dp(4).toFloat()
         isClickable = true
