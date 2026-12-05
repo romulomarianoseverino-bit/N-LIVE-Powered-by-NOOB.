@@ -123,7 +123,7 @@ class FloatingControlOverlay(
     }
 
     private val profileBubble = FrameLayout(context).apply {
-        // The floating control is a 56dp circle with a real gradient ring.
+        // Compact N LIVE bubble with the orange/red channel ring.
         // Padding keeps the logo/fallback content inside the ring instead of covering it.
         setPadding(dp(3), dp(3), dp(3), dp(3))
         background = GradientDrawable(
@@ -171,7 +171,7 @@ class FloatingControlOverlay(
     private val timerLabel = TextView(context).apply {
         text = "00:00"
         setTextColor(Color.WHITE)
-        textSize = 9f
+        textSize = 10f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setPadding(dp(5), dp(1), dp(5), dp(1))
