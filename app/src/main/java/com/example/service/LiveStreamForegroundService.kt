@@ -321,7 +321,7 @@ class LiveStreamForegroundService : Service() {
                         }
                     }
                 }
-            }, onStopLive = { stopLiveFromOverlay() })
+            })
             runCatching { liveHudOverlay?.show() }
                 .onFailure {
                     Log.w(TAG, "Unable to attach read-only live HUD", it)
