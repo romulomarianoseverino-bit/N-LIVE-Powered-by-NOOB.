@@ -208,7 +208,24 @@ class LiveHudOverlay(
 
     fun update(viewers: Int?, messages: List<ChatMessageEntity>, isLive: Boolean) {
         live = isLive
-        hudRoot.visibility = if (isLive) View.VISIBLE else View.GONE
+        // The service can start before the RTMP session becomes live. Re-attach
+        // both independent windows on the first live update instead of relying
+        // only on the earlier service-start attempt.
+        if (isLive) {
+            if (!hudRoot.isAttachedToWindow) {
+                ensureWindowAttached(
+                    hudRoot, hudParams, "LIVE_HUD_LATE_ATTACH_FAILED",
+                    "Falha ao anexar a faixa de espectadores quando a live iniciou"
+                )
+            }
+            if (!chatRoot.isAttachedToWindow) {
+                ensureWindowAttached(
+                    chatRoot, chatParams, "LIVE_CHAT_LATE_ATTACH_FAILED",
+                    "Falha ao anexar o chat quando a live iniciou"
+                )
+            }
+        }
+        hudRoot.visibility = if (isLive && hudRoot.isAttachedToWindow) View.VISIBLE else View.GONE
         if (isLive && !hudPositionInitialized && !hudPositionPending && hudRoot.isAttachedToWindow) {
             // Wait for a real measurement before centering. Do not queue repeated
             // layout jobs on every update, and retry if WindowManager rejects one.
@@ -229,6 +246,9 @@ class LiveHudOverlay(
         }
         viewerText.text = viewers?.toString() ?: "—"
         chatRoot.visibility = if (isLive && chatVisible && chatRoot.isAttachedToWindow) View.VISIBLE else View.GONE
+        if (isLive && chatVisible && chatRoot.isAttachedToWindow) {
+            chatRoot.bringToFront()
+        }
         messagesBox.removeAllViews()
         val recent = messages.take(2).asReversed()
         if (recent.isEmpty()) messagesBox.addView(emptyChatText)
