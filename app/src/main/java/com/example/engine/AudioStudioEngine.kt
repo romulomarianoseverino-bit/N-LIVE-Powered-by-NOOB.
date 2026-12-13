@@ -148,6 +148,10 @@ class AudioStudioEngine(private val context: Context) {
             liveSpeechActive = false
             liveMicLevelNormalized = 0f
             lastLiveSpeechTimeMs = 0L
+            _state.value = _state.value.copy(
+                micLevelNormalized = 0f,
+                isSpeechDetected = false
+            )
         }
     }
 
