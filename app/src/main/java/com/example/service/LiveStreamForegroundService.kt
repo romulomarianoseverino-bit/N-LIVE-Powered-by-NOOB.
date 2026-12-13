@@ -27,9 +27,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+
+data class LiveOverlayAlert(val title: String, val body: String)
 
 class LiveStreamForegroundService : Service() {
 
@@ -133,6 +136,7 @@ class LiveStreamForegroundService : Service() {
     private var liveHudOverlay: LiveHudOverlay? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var hudUpdatesJob: Job? = null
+    private var hudAlertJob: Job? = null
     private var screenRecordingStartJob: Job? = null
     private val diagnostics: LiveDiagnosticsMonitor by lazy {
         LiveDiagnosticsMonitor(this, (application as LivePulseApplication).liveStreamEngine)
@@ -336,6 +340,13 @@ class LiveStreamForegroundService : Service() {
                     liveHudOverlay = null
                 }
         }
+        if (hudAlertJob?.isActive != true) {
+            hudAlertJob = serviceScope.launch {
+                liveOverlayAlerts.collect { alert ->
+                    liveHudOverlay?.showAlert(alert.title, alert.body)
+                }
+            }
+        }
         if (hudUpdatesJob?.isActive == true) return
         hudUpdatesJob = serviceScope.launch {
             combine(
@@ -423,6 +434,8 @@ class LiveStreamForegroundService : Service() {
     private fun hideFloatingControls() {
         hudUpdatesJob?.cancel()
         hudUpdatesJob = null
+        hudAlertJob?.cancel()
+        hudAlertJob = null
         liveHudOverlay?.hide()
         liveHudOverlay = null
         floatingControls?.hide()
@@ -495,6 +508,8 @@ class LiveStreamForegroundService : Service() {
         const val EXTRA_FORMAT = "extra_format"
         const val EXTRA_SCREEN_CAPTURE = "extra_screen_capture"
         @Volatile private var pendingStart: CompletableDeferred<Boolean>? = null
+        private val alertEvents = MutableSharedFlow<LiveOverlayAlert>(extraBufferCapacity = 32)
+        val liveOverlayAlerts = alertEvents
 
         fun ensureChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -518,6 +533,7 @@ class LiveStreamForegroundService : Service() {
         }
 
         fun postChatOrMomentAlert(context: Context, title: String, body: String, notificationId: Int) {
+            alertEvents.tryEmit(LiveOverlayAlert(title, body))
             ensureChannels(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val openIntent = PendingIntent.getActivity(
