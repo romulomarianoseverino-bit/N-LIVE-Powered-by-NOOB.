@@ -121,9 +121,9 @@ class LiveHudOverlay(
         background = panelBackground(0xFF394352.toInt(), 0xFF657080.toInt(), 18)
     }
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        // START gravity makes x an absolute left offset, matching handleDrag()'s
-        // bounds calculation. The HUD is centered after its first visible layout.
-        gravity = Gravity.TOP or Gravity.START; x = 0; y = dp(12); title = "N LIVE status HUD"
+        // Match the live reference: AO VIVO + viewer count stays at the upper-left.
+        // The channel bubble is a separate draggable window centered by FloatingControlOverlay.
+        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
     }
     // XRecorder-inspired compact footprint: keep chat narrow so it does not cover gameplay.
     private val chatWidth = minOf((context.resources.displayMetrics.widthPixels * 0.54f).toInt(), dp(220)).coerceAtLeast(dp(176))
@@ -264,16 +264,15 @@ class LiveHudOverlay(
         }
         hudRoot.visibility = if (isLive && hudRoot.isAttachedToWindow) View.VISIBLE else View.GONE
         if (isLive && !hudPositionInitialized && !hudPositionPending && hudRoot.isAttachedToWindow) {
-            // Wait for a real measurement before centering. Do not queue repeated
-            // layout jobs on every update, and retry if WindowManager rejects one.
+            // Keep the status row at the left edge like the supplied live screenshot.
+            // Do not recenter it on subsequent updates, preserving user drag position.
             hudPositionPending = true
             hudRoot.post {
                 if (!hudRoot.isAttachedToWindow || hudRoot.visibility != View.VISIBLE || hudRoot.width <= 0) {
                     hudPositionPending = false
                     return@post
                 }
-                val screenWidth = appContext.resources.displayMetrics.widthPixels
-                hudParams.x = ((screenWidth - hudRoot.width) / 2).coerceAtLeast(0)
+                hudParams.x = dp(12)
                 hudParams.y = dp(12)
                 hudPositionInitialized = runCatching {
                     windowManager.updateViewLayout(hudRoot, hudParams)
