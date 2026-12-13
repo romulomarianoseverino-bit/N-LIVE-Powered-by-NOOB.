@@ -6,6 +6,8 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -40,6 +42,29 @@ class LiveHudOverlay(
         orientation = LinearLayout.VERTICAL
         setPadding(dp(6), dp(5), dp(6), dp(5))
         background = panelBackground(0xF2181D27.toInt(), 0xFF535B68.toInt(), 16)
+    }
+
+    private val alertRoot = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(10), dp(14), dp(10))
+        background = panelBackground(0xF2292028.toInt(), 0xFFFF8A36.toInt(), 16)
+        visibility = View.GONE
+        elevation = dp(8).toFloat()
+    }
+    private val alertTitle = TextView(context).apply {
+        textSize = 13f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(0xFFFFB36B.toInt())
+        maxLines = 1
+    }
+    private val alertBody = TextView(context).apply {
+        textSize = 12f
+        setTextColor(Color.WHITE)
+        maxLines = 3
+    }
+    private val alertHandler = Handler(Looper.getMainLooper())
+    private val hideAlertRunnable = Runnable {
+        alertRoot.visibility = View.GONE
     }
     private val liveDot = TextView(context).apply {
         text = "●"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
@@ -106,6 +131,13 @@ class LiveHudOverlay(
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(180); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
+    private val alertParams = overlayParams(
+        minOf(context.resources.displayMetrics.widthPixels - dp(24), dp(320)),
+        WindowManager.LayoutParams.WRAP_CONTENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        x = 0; y = dp(72); title = "N LIVE live event alert"
+    }
     private var attached = false
     private var chatVisible = true
     private var live = false
@@ -123,6 +155,9 @@ class LiveHudOverlay(
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
         hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) })
+        alertRoot.addView(alertTitle)
+        alertRoot.addView(alertBody)
+        alertRoot.setOnTouchListener { _, event -> handleDrag(event, alertParams, alertRoot) }
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
@@ -265,8 +300,27 @@ class LiveHudOverlay(
         }
     }
 
+    fun showAlert(title: String, body: String) {
+        if (!live) return
+        alertTitle.text = title
+        alertBody.text = body
+        if (!alertRoot.isAttachedToWindow) {
+            ensureWindowAttached(
+                alertRoot, alertParams, "LIVE_EVENT_ALERT_ATTACH_FAILED",
+                "Falha ao exibir alerta de evento durante a transmissão"
+            )
+        }
+        if (alertRoot.isAttachedToWindow) {
+            alertRoot.visibility = View.VISIBLE
+            alertHandler.removeCallbacks(hideAlertRunnable)
+            alertHandler.postDelayed(hideAlertRunnable, 6_000L)
+        }
+    }
+
     fun hide() {
         hideKeyboard()
+        alertHandler.removeCallbacks(hideAlertRunnable)
+        runCatching { if (alertRoot.parent != null) windowManager.removeViewImmediate(alertRoot) }
         runCatching { if (chatRoot.parent != null) windowManager.removeViewImmediate(chatRoot) }
         runCatching { if (hudRoot.parent != null) windowManager.removeViewImmediate(hudRoot) }
         attached = false
