@@ -381,8 +381,18 @@ class FloatingControlOverlay(
             })
         }
         controlsCard.addView(audioRow)
-        controlsCard.addView(settingToggleRow("♧", "Público", true))
-        controlsCard.addView(settingToggleRow("▢", "Comentários", true))
+        controlsCard.addView(TextView(context).apply {
+            text = "Privacidade: configure Público, Não listado ou Privado na tela de preparação da transmissão, antes de iniciar a Live."
+            textSize = 13f
+            setTextColor(0xFFC5CBD3.toInt())
+            setPadding(0, dp(8), 0, dp(6))
+        })
+        controlsCard.addView(TextView(context).apply {
+            text = "Comentários: o controle durante a Live ainda não está integrado. Nenhuma alteração será simulada por este painel."
+            textSize = 13f
+            setTextColor(0xFFFFC078.toInt())
+            setPadding(0, dp(4), 0, dp(4))
+        })
         settingsPanel.addView(controlsCard)
 
         audioDetails.addView(volumeStepper("MICROFONE", micVolumeLabel, { delta ->
@@ -669,37 +679,6 @@ class FloatingControlOverlay(
     private fun showAudioControls() {
         settingsScroll.post { settingsScroll.smoothScrollTo(0, settingsPanel.height) }
     }
-
-    private fun settingToggleRow(icon: String, label: String, initiallyEnabled: Boolean) =
-        LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(5), 0, dp(5))
-            addView(TextView(context).apply {
-                text = icon
-                textSize = 19f
-                setTextColor(0xFF9BA4B0.toInt())
-            })
-            addView(TextView(context).apply {
-                text = label
-                textSize = 14f
-                setTextColor(0xFFE4E7EB.toInt())
-                setPadding(dp(10), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, dp(36), 1f))
-            val toggle = TextView(context).apply {
-                text = if (initiallyEnabled) "✓" else "○"
-                textSize = 18f
-                gravity = Gravity.CENTER
-                setTextColor(0xFFFFA04A.toInt())
-                background = rounded(0xFF3B3028.toInt(), 8)
-                layoutParams = LinearLayout.LayoutParams(dp(34), dp(30))
-            }
-            toggle.setOnClickListener {
-                val enabled = toggle.text != "✓"
-                toggle.text = if (enabled) "✓" else "○"
-            }
-            addView(toggle)
-        }
 
     private fun toggleLocalRecordingPause() {
         val (recording, paused, _) = stateProvider()
