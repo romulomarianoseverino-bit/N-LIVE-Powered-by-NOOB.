@@ -59,6 +59,8 @@ class FloatingControlOverlay(
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val bubbleSize = dp(46)
+    private val expandedSideSize = dp(54)
+    private val expandedCenterSize = dp(68)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -611,14 +613,17 @@ class FloatingControlOverlay(
                 // tools circles around a larger channel avatar, with stop/brush below.
                 // Reference proportions on the actual phone (not the zoomed screenshot):
                 // compact side controls, slightly larger channel avatar, two tidy rows.
+                // The reference screenshot is zoomed in; keep the real overlay compact.
+                // 54dp side circles + 68dp logo circle preserve the three-button layout
+                // without covering too much of a 6.5-inch gameplay screen.
                 val horizontalGap = dp(8)
-                val actionSize = dp(72)
-                val centerSize = dp(90)
-                quickPauseButton.textSize = 32f
-                quickToolsButton.textSize = 32f
-                quickStopButton.textSize = 30f
-                quickBrushButton.textSize = 30f
-                timerLabel.textSize = 14f
+                val actionSize = expandedSideSize
+                val centerSize = expandedCenterSize
+                quickPauseButton.textSize = 24f
+                quickToolsButton.textSize = 24f
+                quickStopButton.textSize = 23f
+                quickBrushButton.textSize = 23f
+                timerLabel.textSize = 12f
                 timerLabel.background = null
                 timerLabel.setPadding(dp(2), 0, dp(2), 0)
                 timerLabel.layoutParams = FrameLayout.LayoutParams(-2, dp(38), Gravity.CENTER)
@@ -863,11 +868,13 @@ class FloatingControlOverlay(
     }
 
     private fun dockBubbleToNearestEdge() {
-        if (!attached || page != Page.CLOSED) return
+        if (!attached) return
         val metrics = context.resources.displayMetrics
-        val maxX = (metrics.widthPixels - bubbleSize).coerceAtLeast(0)
-        dockedToRight = params.x + bubbleSize / 2 >= metrics.widthPixels / 2
-        params.x = if (dockedToRight) maxX else 0
+        val currentWidth = root.width.takeIf { it > 0 } ?: if (page == Page.CLOSED) bubbleSize else {
+            expandedSideSize * 2 + expandedCenterSize + dp(24)
+        }
+        dockedToRight = params.x + currentWidth / 2 >= metrics.widthPixels / 2
+        params.x = if (dockedToRight) (metrics.widthPixels - currentWidth).coerceAtLeast(0) else 0
         keepWindowOnScreen()
     }
 
