@@ -309,7 +309,11 @@ class LiveStreamForegroundService : Service() {
             liveHudOverlay = LiveHudOverlay(this, { message ->
                 serviceScope.launch {
                     val activeSession = app.repository.sessionsFlow.first()
-                        .firstOrNull { it.lifecycleState == "LIVE" }
+                        .filter {
+                            !it.youtubeBroadcastId.isNullOrBlank() &&
+                                it.lifecycleState in setOf("PREPARING", "LIVE")
+                        }
+                        .maxByOrNull { it.startedAtMs }
                     if (activeSession == null) {
                         Toast.makeText(this@LiveStreamForegroundService, "Nenhuma live ativa encontrada.", Toast.LENGTH_SHORT).show()
                     } else {
@@ -344,7 +348,16 @@ class LiveStreamForegroundService : Service() {
                 // visibility. YouTube's session lifecycle can lag behind a successful
                 // RTMP start; requiring both states hid the entire HUD during that gap.
                 // Viewer count and messages still require a matching active YouTube session.
-                val liveSession = sessions.firstOrNull { it.lifecycleState == "LIVE" }
+                // A real YouTube broadcast is persisted as PREPARING first.
+                // RTMP can already be live while YouTube's lifecycle sync is delayed;
+                // accept the newest YouTube-backed PREPARING/LIVE session so the HUD,
+                // viewer count and chat do not disappear during that transition.
+                val liveSession = sessions
+                    .filter {
+                        !it.youtubeBroadcastId.isNullOrBlank() &&
+                            it.lifecycleState in setOf("PREPARING", "LIVE")
+                    }
+                    .maxByOrNull { it.startedAtMs }
                     .takeIf { engineState.isStreaming }
                 val sessionId = liveSession?.id
                 val recentMessages = if (sessionId == null) emptyList()
