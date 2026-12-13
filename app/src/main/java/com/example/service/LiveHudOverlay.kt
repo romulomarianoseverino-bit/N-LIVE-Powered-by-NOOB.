@@ -227,7 +227,6 @@ class LiveHudOverlay(
                 hudPositionPending = false
             }
         }
-        stopLiveButton.visibility = if (isLive) View.VISIBLE else View.GONE
         viewerText.text = viewers?.toString() ?: "—"
         chatRoot.visibility = if (isLive && chatVisible && chatRoot.isAttachedToWindow) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
