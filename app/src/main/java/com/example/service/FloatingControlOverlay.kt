@@ -59,6 +59,8 @@ class FloatingControlOverlay(
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val bubbleSize = dp(46)
+    private val expandedBubbleSize = dp(116)
+    private val expandedActionSize = dp(88)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -252,7 +254,7 @@ class FloatingControlOverlay(
     private val quickStopButton = quickCircleButton("■", "Encerrar transmissão").apply {
         setTextColor(0xFFFF4351.toInt())
     }
-    private val quickBrushButton = quickCircleButton("⌂", "Recolher controles flutuantes")
+    private val quickBrushButton = quickCircleButton("🖌", "Recolher controles flutuantes")
     private val quickSettingsButton = quickCircleButton("⚙", "Abrir configurações")
 
     private val params = WindowManager.LayoutParams(
@@ -599,6 +601,12 @@ class FloatingControlOverlay(
             expandedTopRow.removeAllViews()
             expandedBottomRow.removeAllViews()
             if (page == Page.CLOSED) {
+                timerLabel.textSize = 10f
+                timerLabel.background = rounded(0xCC171A20.toInt(), 8)
+                timerLabel.setPadding(dp(5), dp(1), dp(5), dp(1))
+                timerLabel.layoutParams = FrameLayout.LayoutParams(-2, dp(15), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                    bottomMargin = dp(5)
+                }
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
                 expandedBottomRow.visibility = View.GONE
@@ -611,8 +619,19 @@ class FloatingControlOverlay(
                 // Do not stack controls in a tall column above the bubble.
                 toolbar.background = null
                 toolbar.setPadding(dp(4), dp(4), dp(4), dp(4))
-                val actionSize = dp(46)
-                val horizontalGap = dp(8)
+                // Expanded controls follow the supplied reference: large pause and
+                // tools circles around a larger channel avatar, with stop/brush below.
+                val actionSize = expandedActionSize
+                val centerSize = expandedBubbleSize
+                val horizontalGap = dp(10)
+                quickPauseButton.textSize = 43f
+                quickToolsButton.textSize = 43f
+                quickStopButton.textSize = 42f
+                quickBrushButton.textSize = 42f
+                timerLabel.textSize = 27f
+                timerLabel.background = null
+                timerLabel.setPadding(dp(2), 0, dp(2), 0)
+                timerLabel.layoutParams = FrameLayout.LayoutParams(-2, dp(38), Gravity.CENTER)
                 val rowParams = LinearLayout.LayoutParams(-2, actionSize).apply {
                     marginStart = horizontalGap / 2
                     marginEnd = horizontalGap / 2
@@ -624,7 +643,7 @@ class FloatingControlOverlay(
                 expandedTopRow.addView(quickPauseButton, LinearLayout.LayoutParams(actionSize, actionSize).apply {
                     marginEnd = horizontalGap
                 })
-                expandedTopRow.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+                expandedTopRow.addView(profileBubble, LinearLayout.LayoutParams(centerSize, centerSize))
                 expandedTopRow.addView(quickToolsButton, LinearLayout.LayoutParams(actionSize, actionSize).apply {
                     marginStart = horizontalGap
                 })
@@ -635,7 +654,7 @@ class FloatingControlOverlay(
                 expandedBottomRow.visibility = View.VISIBLE
                 // When opened from the right edge, keep the whole cluster on-screen.
                 val screenWidth = context.resources.displayMetrics.widthPixels
-                val clusterWidth = dp(46 * 3 + 8 * 2 + 8)
+                val clusterWidth = actionSize * 2 + centerSize + horizontalGap * 2 + dp(8)
                 params.x = if (dockedToRight) (screenWidth - clusterWidth).coerceAtLeast(0) else 0
             } else {
                 toolbar.background = null
