@@ -524,7 +524,7 @@ class LiveStreamForegroundService : Service() {
             val alertsChannel = NotificationChannel(
                 CHANNEL_ALERTS,
                 context.getString(R.string.channel_chat_alerts_name),
-                NotificationManager.IMPORTANCE_DEFAULT
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = context.getString(R.string.channel_chat_alerts_desc)
             }
@@ -546,6 +546,8 @@ class LiveStreamForegroundService : Service() {
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(title)
                 .setContentText(body)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_EVENT)
                 .setAutoCancel(true)
                 .setContentIntent(openIntent)
                 .build()
