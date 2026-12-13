@@ -83,7 +83,7 @@ class LiveHudOverlay(
         text = "—"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
     }
     private val chatToggle = TextView(context).apply {
-        text = "CHAT"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
+        text = "FECHAR CHAT"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(0xFFE5E9EF.toInt()); gravity = Gravity.CENTER
         setPadding(dp(6), dp(4), dp(6), dp(4))
         background = panelBackground(0xFF303743.toInt(), 0xFF59616D.toInt(), 18)
@@ -135,8 +135,10 @@ class LiveHudOverlay(
         minOf(context.resources.displayMetrics.widthPixels - dp(24), dp(320)),
         WindowManager.LayoutParams.WRAP_CONTENT
     ).apply {
-        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        x = 0; y = dp(72); title = "N LIVE live event alert"
+        gravity = Gravity.TOP or Gravity.START
+        x = ((context.resources.displayMetrics.widthPixels -
+            minOf(context.resources.displayMetrics.widthPixels - dp(24), dp(320))) / 2).coerceAtLeast(0)
+        y = dp(72); title = "N LIVE live event alert"
     }
     private var attached = false
     private var chatVisible = true
