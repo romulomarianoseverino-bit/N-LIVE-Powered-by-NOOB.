@@ -26,8 +26,7 @@ import kotlin.math.abs
  */
 class LiveHudOverlay(
     context: Context,
-    private val onSendMessage: (String) -> Unit,
-    private val onStopLive: () -> Unit
+    private val onSendMessage: (String) -> Unit
 ) {
     private val appContext = context.applicationContext
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -57,14 +56,6 @@ class LiveHudOverlay(
     }
     private val viewerText = TextView(context).apply {
         text = "—"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
-    }
-    private val stopLiveButton = TextView(context).apply {
-        text = "ENCERRAR"; textSize = 8f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        setPadding(dp(5), dp(4), dp(5), dp(4))
-        background = panelBackground(0xFF8E2630.toInt(), 0xFFE15A63.toInt(), 18)
-        contentDescription = "Encerrar transmissão ao vivo"
-        setOnClickListener { onStopLive() }
     }
     private val chatToggle = TextView(context).apply {
         text = "CHAT"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
@@ -131,7 +122,6 @@ class LiveHudOverlay(
         hudRoot.addView(liveText)
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
-        hudRoot.addView(stopLiveButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) })
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
