@@ -119,6 +119,7 @@ class LiveHudOverlay(
     private var chatVisible = true
     private var live = false
     private var hudPositionInitialized = false
+    private var hudPositionPending = false
     private var dragging = false
     private var downRawX = 0f
     private var downRawY = 0f
@@ -218,17 +219,22 @@ class LiveHudOverlay(
     fun update(viewers: Int?, messages: List<ChatMessageEntity>, isLive: Boolean) {
         live = isLive
         hudRoot.visibility = if (isLive) View.VISIBLE else View.GONE
-        if (isLive && !hudPositionInitialized && hudRoot.isAttachedToWindow) {
-            // Wait until the WRAP_CONTENT HUD has been measured, then center it
-            // using START coordinates so subsequent dragging remains predictable.
+        if (isLive && !hudPositionInitialized && !hudPositionPending && hudRoot.isAttachedToWindow) {
+            // Wait for a real measurement before centering. Do not queue repeated
+            // layout jobs on every update, and retry if WindowManager rejects one.
+            hudPositionPending = true
             hudRoot.post {
-                if (hudRoot.isAttachedToWindow && hudRoot.visibility == View.VISIBLE && !hudPositionInitialized) {
-                    val screenWidth = appContext.resources.displayMetrics.widthPixels
-                    hudParams.x = ((screenWidth - hudRoot.width) / 2).coerceAtLeast(0)
-                    hudParams.y = dp(12)
-                    runCatching { windowManager.updateViewLayout(hudRoot, hudParams) }
-                    hudPositionInitialized = true
+                if (!hudRoot.isAttachedToWindow || hudRoot.visibility != View.VISIBLE || hudRoot.width <= 0) {
+                    hudPositionPending = false
+                    return@post
                 }
+                val screenWidth = appContext.resources.displayMetrics.widthPixels
+                hudParams.x = ((screenWidth - hudRoot.width) / 2).coerceAtLeast(0)
+                hudParams.y = dp(12)
+                hudPositionInitialized = runCatching {
+                    windowManager.updateViewLayout(hudRoot, hudParams)
+                }.isSuccess
+                hudPositionPending = false
             }
         }
         stopLiveButton.visibility = if (isLive) View.VISIBLE else View.GONE
