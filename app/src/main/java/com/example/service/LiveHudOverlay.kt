@@ -105,7 +105,9 @@ class LiveHudOverlay(
         background = panelBackground(0xFF394352.toInt(), 0xFF657080.toInt(), 18)
     }
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(12); title = "N LIVE status HUD"
+        // START gravity makes x an absolute left offset, matching handleDrag()'s
+        // bounds calculation. The HUD is centered after its first visible layout.
+        gravity = Gravity.TOP or Gravity.START; x = 0; y = dp(12); title = "N LIVE status HUD"
     }
     // XRecorder-inspired compact footprint: keep chat narrow so it does not cover gameplay.
     private val chatWidth = minOf((context.resources.displayMetrics.widthPixels * 0.54f).toInt(), dp(220)).coerceAtLeast(dp(176))
@@ -116,6 +118,7 @@ class LiveHudOverlay(
     private var attached = false
     private var chatVisible = true
     private var live = false
+    private var hudPositionInitialized = false
     private var dragging = false
     private var downRawX = 0f
     private var downRawY = 0f
@@ -156,9 +159,15 @@ class LiveHudOverlay(
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendCurrentMessage(); true } else false
         }
         chatTitle.setOnTouchListener { _, event -> handleDrag(event, chatParams, chatRoot) }
-        // The live status chip is independently draggable; dragging its background
-        // moves the chip without taking away clicks from its child controls.
-        hudRoot.setOnTouchListener { _, event -> handleDrag(event, hudParams, hudRoot) }
+        // Keep the HUD independently draggable. Child labels are also drag handles,
+        // because touches on child views do not always reach the parent listener.
+        val hudDragTouch = View.OnTouchListener { _, event ->
+            handleDrag(event, hudParams, hudRoot)
+        }
+        hudRoot.setOnTouchListener(hudDragTouch)
+        listOf(liveDot, liveText, viewerIcon, viewerText).forEach {
+            it.setOnTouchListener(hudDragTouch)
+        }
     }
 
     private fun ensureWindowAttached(view: View, params: WindowManager.LayoutParams, failureCode: String, description: String): Boolean {
@@ -209,6 +218,19 @@ class LiveHudOverlay(
     fun update(viewers: Int?, messages: List<ChatMessageEntity>, isLive: Boolean) {
         live = isLive
         hudRoot.visibility = if (isLive) View.VISIBLE else View.GONE
+        if (isLive && !hudPositionInitialized && hudRoot.isAttachedToWindow) {
+            // Wait until the WRAP_CONTENT HUD has been measured, then center it
+            // using START coordinates so subsequent dragging remains predictable.
+            hudRoot.post {
+                if (hudRoot.isAttachedToWindow && hudRoot.visibility == View.VISIBLE && !hudPositionInitialized) {
+                    val screenWidth = appContext.resources.displayMetrics.widthPixels
+                    hudParams.x = ((screenWidth - hudRoot.width) / 2).coerceAtLeast(0)
+                    hudParams.y = dp(12)
+                    runCatching { windowManager.updateViewLayout(hudRoot, hudParams) }
+                    hudPositionInitialized = true
+                }
+            }
+        }
         stopLiveButton.visibility = if (isLive) View.VISIBLE else View.GONE
         viewerText.text = viewers?.toString() ?: "—"
         chatRoot.visibility = if (isLive && chatVisible && chatRoot.isAttachedToWindow) View.VISIBLE else View.GONE
