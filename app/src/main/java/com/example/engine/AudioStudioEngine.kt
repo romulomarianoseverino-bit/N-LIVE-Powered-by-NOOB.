@@ -70,6 +70,8 @@ class AudioStudioEngine(private val context: Context) {
     @Volatile private var externalSpeechActive = false
     @Volatile private var liveCaptureActive = false
     @Volatile private var liveVoiceActive = false
+    @Volatile private var liveSpeechActive = false
+    @Volatile private var liveMicLevelNormalized = 0f
     @Volatile private var lastLiveSpeechTimeMs = 0L
 
     init {
@@ -138,6 +140,14 @@ class AudioStudioEngine(private val context: Context) {
         if (active) {
             stopMicMonitoring()
             liveVoiceActive = false
+            liveSpeechActive = false
+            liveMicLevelNormalized = 0f
+            lastLiveSpeechTimeMs = 0L
+        } else {
+            liveVoiceActive = false
+            liveSpeechActive = false
+            liveMicLevelNormalized = 0f
+            lastLiveSpeechTimeMs = 0L
         }
     }
 
@@ -149,7 +159,9 @@ class AudioStudioEngine(private val context: Context) {
         val threshold = (1.0f - (_state.value.vadSensitivity * 0.65f)) * 0.45f
         val now = SystemClock.elapsedRealtime()
         if (normalized >= threshold) lastLiveSpeechTimeMs = now
-        liveVoiceActive = (now - lastLiveSpeechTimeMs) < 850L
+        liveSpeechActive = (now - lastLiveSpeechTimeMs) < 850L
+        liveMicLevelNormalized = normalized
+        liveVoiceActive = liveSpeechActive
     }
 
     @SuppressLint("MissingPermission")
@@ -375,7 +387,11 @@ class AudioStudioEngine(private val context: Context) {
                     isDuckingActive = shouldDuck,
                     assistedRecommendation = assistedMsg,
                     musicPositionMs = pos,
-                    musicLevelNormalized = visualMusicLevel
+                    musicLevelNormalized = visualMusicLevel,
+                    // During screen capture, use the microphone meter measured by
+                    // the RTMP mix source; the separate AudioRecord monitor is stopped.
+                    micLevelNormalized = if (liveCaptureActive) liveMicLevelNormalized else cur.micLevelNormalized,
+                    isSpeechDetected = if (liveCaptureActive) liveSpeechActive else cur.isSpeechDetected
                 )
                 delay(40L)
             }
