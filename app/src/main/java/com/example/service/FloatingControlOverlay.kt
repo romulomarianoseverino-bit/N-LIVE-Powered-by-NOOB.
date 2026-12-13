@@ -58,9 +58,11 @@ class FloatingControlOverlay(
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
-    private val bubbleSize = dp(46)
-    private val expandedSideSize = dp(54)
-    private val expandedCenterSize = dp(68)
+    // Collapsed logo bubble matches the ~50dp circle in the One UI reference.
+    // Expanded controls keep the same circular style, with a modestly larger logo.
+    private val bubbleSize = dp(50)
+    private val expandedSideSize = dp(48)
+    private val expandedCenterSize = dp(64)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -613,17 +615,16 @@ class FloatingControlOverlay(
                 // tools circles around a larger channel avatar, with stop/brush below.
                 // Reference proportions on the actual phone (not the zoomed screenshot):
                 // compact side controls, slightly larger channel avatar, two tidy rows.
-                // The reference screenshot is zoomed in; keep the real overlay compact.
-                // 54dp side circles + 68dp logo circle preserve the three-button layout
-                // without covering too much of a 6.5-inch gameplay screen.
-                val horizontalGap = dp(8)
+                // Three circular controls on the upper row, two on the lower row.
+                // The central logo is only slightly larger; all buttons remain compact.
+                val horizontalGap = dp(7)
                 val actionSize = expandedSideSize
                 val centerSize = expandedCenterSize
-                quickPauseButton.textSize = 24f
-                quickToolsButton.textSize = 24f
-                quickStopButton.textSize = 23f
-                quickBrushButton.textSize = 23f
-                timerLabel.textSize = 12f
+                quickPauseButton.textSize = 22f
+                quickToolsButton.textSize = 22f
+                quickStopButton.textSize = 21f
+                quickBrushButton.textSize = 21f
+                timerLabel.textSize = 11f
                 timerLabel.background = null
                 timerLabel.setPadding(dp(2), 0, dp(2), 0)
                 timerLabel.layoutParams = FrameLayout.LayoutParams(-2, dp(38), Gravity.CENTER)
