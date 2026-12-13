@@ -277,6 +277,7 @@ class FloatingControlOverlay(
     private var dockedToRight = false
     private var liveStartedAtElapsed: Long? = null
     private var recordingStartedAtElapsed: Long? = null
+    private var previousStreamingState: Boolean? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -720,6 +721,18 @@ class FloatingControlOverlay(
         val livePaused = livePausedProvider()
         val canPauseLive = canPauseLiveProvider()
         val now = SystemClock.elapsedRealtime()
+        // On the transition into LIVE, place the channel logo/timer bubble at the
+        // top center, matching the user's reference. Later manual dragging wins.
+        if (previousStreamingState != true && streaming && page == Page.CLOSED) {
+            root.post {
+                if (!attached || page != Page.CLOSED || !root.isAttachedToWindow) return@post
+                val screenWidth = context.resources.displayMetrics.widthPixels
+                params.x = ((screenWidth - root.width) / 2).coerceAtLeast(0)
+                params.y = dp(0)
+                runCatching { windowManager.updateViewLayout(root, params) }
+            }
+        }
+        previousStreamingState = streaming
         if (recording && recordingStartedAtElapsed == null) {
             recordingStartedAtElapsed = now
         } else if (!recording) {
