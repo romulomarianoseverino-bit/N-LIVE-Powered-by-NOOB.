@@ -59,8 +59,6 @@ class FloatingControlOverlay(
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val bubbleSize = dp(46)
-    private val expandedBubbleSize = dp(116)
-    private val expandedActionSize = dp(88)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -614,16 +612,20 @@ class FloatingControlOverlay(
                 params.x = if (dockedToRight) (screenWidth - bubbleSize).coerceAtLeast(0) else 0
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             } else if (page == Page.MAIN) {
-                // Match the approved compact N LIVE arrangement:
-                // pause — bubble — tools on the first row; stop — retract on the second.
-                // Do not stack controls in a tall column above the bubble.
+                // Full-width two-row arrangement from the user's reference:
+                // large pause — channel avatar/timer — tools; stop and brush below.
+                // Sizes adapt to the phone width so all three upper circles fit.
                 toolbar.background = null
                 toolbar.setPadding(dp(4), dp(4), dp(4), dp(4))
                 // Expanded controls follow the supplied reference: large pause and
                 // tools circles around a larger channel avatar, with stop/brush below.
-                val actionSize = expandedActionSize
-                val centerSize = expandedBubbleSize
-                val horizontalGap = dp(10)
+                val screenWidthDp = (context.resources.displayMetrics.widthPixels /
+                    context.resources.displayMetrics.density).toInt()
+                val horizontalGap = (screenWidthDp * 0.025f).toInt().coerceAtLeast(dp(7))
+                val centerSize = dp((screenWidthDp * 0.36f).toInt().coerceAtMost(142))
+                val actionSize = ((context.resources.displayMetrics.widthPixels -
+                    centerSize - horizontalGap * 2 - dp(8)) / 2).coerceAtMost(dp(118))
+                    .coerceAtLeast(dp(96))
                 quickPauseButton.textSize = 43f
                 quickToolsButton.textSize = 43f
                 quickStopButton.textSize = 42f
