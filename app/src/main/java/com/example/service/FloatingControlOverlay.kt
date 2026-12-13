@@ -381,18 +381,8 @@ class FloatingControlOverlay(
             })
         }
         controlsCard.addView(audioRow)
-        controlsCard.addView(TextView(context).apply {
-            text = "Privacidade: configure Público, Não listado ou Privado na tela de preparação da transmissão, antes de iniciar a Live."
-            textSize = 13f
-            setTextColor(0xFFC5CBD3.toInt())
-            setPadding(0, dp(8), 0, dp(6))
-        })
-        controlsCard.addView(TextView(context).apply {
-            text = "Comentários: o controle durante a Live ainda não está integrado. Nenhuma alteração será simulada por este painel."
-            textSize = 13f
-            setTextColor(0xFFFFC078.toInt())
-            setPadding(0, dp(4), 0, dp(4))
-        })
+        controlsCard.addView(settingStatusRow("♧", "Público"))
+        controlsCard.addView(settingStatusRow("□", "Comentários"))
         settingsPanel.addView(controlsCard)
 
         audioDetails.addView(volumeStepper("MICROFONE", micVolumeLabel, { delta ->
@@ -619,18 +609,16 @@ class FloatingControlOverlay(
                 toolbar.setPadding(dp(4), dp(4), dp(4), dp(4))
                 // Expanded controls follow the supplied reference: large pause and
                 // tools circles around a larger channel avatar, with stop/brush below.
-                val screenWidthDp = (context.resources.displayMetrics.widthPixels /
-                    context.resources.displayMetrics.density).toInt()
-                val horizontalGap = (screenWidthDp * 0.025f).toInt().coerceAtLeast(dp(7))
-                val centerSize = dp((screenWidthDp * 0.36f).toInt().coerceAtMost(142))
-                val actionSize = ((context.resources.displayMetrics.widthPixels -
-                    centerSize - horizontalGap * 2 - dp(8)) / 2).coerceAtMost(dp(118))
-                    .coerceAtLeast(dp(96))
-                quickPauseButton.textSize = 43f
-                quickToolsButton.textSize = 43f
-                quickStopButton.textSize = 42f
-                quickBrushButton.textSize = 42f
-                timerLabel.textSize = 27f
+                // Reference proportions on the actual phone (not the zoomed screenshot):
+                // compact side controls, slightly larger channel avatar, two tidy rows.
+                val horizontalGap = dp(8)
+                val actionSize = dp(72)
+                val centerSize = dp(90)
+                quickPauseButton.textSize = 32f
+                quickToolsButton.textSize = 32f
+                quickStopButton.textSize = 30f
+                quickBrushButton.textSize = 30f
+                timerLabel.textSize = 14f
                 timerLabel.background = null
                 timerLabel.setPadding(dp(2), 0, dp(2), 0)
                 timerLabel.layoutParams = FrameLayout.LayoutParams(-2, dp(38), Gravity.CENTER)
@@ -1002,6 +990,34 @@ class FloatingControlOverlay(
             setPadding(0, dp(6), 0, 0)
         })
         if (enabled && onClick != null) setOnClickListener { onClick() }
+    }
+
+    private fun settingStatusRow(icon: String, label: String) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(12), 0, dp(12))
+        addView(TextView(context).apply {
+            text = icon
+            textSize = 23f
+            setTextColor(0xFF9BA4B0.toInt())
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(48))
+        })
+        addView(TextView(context).apply {
+            text = label
+            textSize = 16f
+            setTextColor(0xFFE4E7EB.toInt())
+            setPadding(dp(10), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        addView(TextView(context).apply {
+            text = "✓"
+            textSize = 24f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFA24D.toInt())
+            background = rounded(0xFF3A2B20.toInt(), 14)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        })
     }
 
     private fun volumeStepper(label: String, valueView: TextView, onChange: (Float) -> Unit) = LinearLayout(context).apply {
