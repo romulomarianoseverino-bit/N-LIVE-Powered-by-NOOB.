@@ -340,7 +340,10 @@ class LiveStreamForegroundService : Service() {
         hudUpdatesJob = serviceScope.launch {
             combine(
                 app.repository.sessionsFlow,
-                app.repository.approvedMessagesFlow,
+                // Show the actual incoming chat in the floating window. The main
+                // moderation screen can still separate approved/held messages; the
+                // live overlay must not silently appear empty because a message is held.
+                app.repository.allMessagesFlow,
                 app.repository.liveConcurrentViewers,
                 app.liveStreamEngine.state
             ) { sessions, messages, viewers, engineState ->
