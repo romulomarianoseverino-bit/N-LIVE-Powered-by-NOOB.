@@ -458,7 +458,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun startYouTubeChatPolling(session: BroadcastSessionEntity) {
         chatPollingJob?.cancel()
-        if (session.activeLiveChatId.isNullOrBlank()) return
+        // Viewer polling must continue even when YouTube has not exposed a liveChatId.
+        // Chat polling safely returns null in that case; viewer count uses the video ID.
+        _liveViewersCount.value = null
         chatPollingJob = viewModelScope.launch {
             var nextToken: String? = null
             while (isActive) {
