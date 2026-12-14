@@ -51,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +83,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 @Composable
 fun ClipsAndPublishScreen(
@@ -103,7 +105,7 @@ fun ClipsAndPublishScreen(
         StudioBannerHeader(
             title = if (activeSubTab == 0) "Estúdio de Cortes com IA" else "Central de Publicações",
             subtitle = if (activeSubTab == 0) {
-                "Momentos detectados, recorte 9:16, legendas e exportação local Media3"
+                "Selecione um momento, ajuste o trecho, confira e exporte seu Short"
             } else {
                 "Calendário, fila organizada e agendamento oficial via YouTube Data API"
             },
@@ -168,7 +170,7 @@ private fun ClipEditorSubView(
     var convertToVertical916 by rememberSaveable { mutableStateOf(true) }
     var subtitleText by rememberSaveable { mutableStateOf("") }
     var clipTitle by rememberSaveable { mutableStateOf("Corte de Destaque #Shorts") }
-    var clipDesc by rememberSaveable { mutableStateOf("Melhor momento extraído com o LivePulse Studio.") }
+    var clipDesc by rememberSaveable { mutableStateOf("Destaque extraído com o N LIVE.") }
     var clipHashtags by rememberSaveable { mutableStateOf("#Shorts #AoVivo #Destaques") }
     var scheduleDelayHours by rememberSaveable { mutableStateOf(0) } // 0 = sem agendamento imediato
 
@@ -178,6 +180,7 @@ private fun ClipEditorSubView(
         if (uri != null) selectedSourceUri = uri.toString()
     }
 
+    var isPreviewingSelection by remember { mutableStateOf(false) }
     val previewPlayer = remember {
         ExoPlayer.Builder(context).build()
     }
@@ -185,8 +188,21 @@ private fun ClipEditorSubView(
         onDispose { previewPlayer.release() }
     }
 
-    val previewTargetUri = exportState.lastOutputPath?.let { Uri.fromFile(File(it)) }
-        ?: selectedSourceUri?.let { Uri.parse(it) }
+    val previewTargetUri = selectedSourceUri?.let { Uri.parse(it) }
+        ?: exportState.lastOutputPath?.let { Uri.fromFile(File(it)) }
+
+    LaunchedEffect(isPreviewingSelection, trimRangeSec, previewTargetUri) {
+        if (isPreviewingSelection && previewTargetUri != null) {
+            previewPlayer.seekTo((trimRangeSec.start * 1000f).toLong())
+            previewPlayer.playWhenReady = true
+            while (isPreviewingSelection && previewPlayer.currentPosition < (trimRangeSec.endInclusive * 1000f).toLong()) {
+                delay(100L)
+            }
+            previewPlayer.pause()
+            previewPlayer.seekTo((trimRangeSec.start * 1000f).toLong())
+            isPreviewingSelection = false
+        }
+    }
 
     Column(
         modifier = modifier
@@ -276,7 +292,7 @@ private fun ClipEditorSubView(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Editor Media3 Transformer", style = MaterialTheme.typography.titleMedium)
+                    Text("Recorte de Shorts", style = MaterialTheme.typography.titleMedium)
                     OutlinedButton(
                         onClick = {
                             videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
@@ -320,10 +336,37 @@ private fun ClipEditorSubView(
                 )
                 RangeSlider(
                     value = trimRangeSec,
-                    onValueChange = { trimRangeSec = it },
+                    onValueChange = { range ->
+                        if (range.endInclusive - range.start >= 5f) trimRangeSec = range
+                    },
                     valueRange = 0f..180f,
                     steps = 35
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            if (isPreviewingSelection) {
+                                isPreviewingSelection = false
+                                previewPlayer.pause()
+                            } else {
+                                isPreviewingSelection = true
+                            }
+                        },
+                        enabled = selectedSourceUri != null && !exportState.isExporting,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (isPreviewingSelection) "Parar prévia" else "Pré-visualizar trecho")
+                    }
+                    Text(
+                        text = "Mín. 5s • Máx. 3 min",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

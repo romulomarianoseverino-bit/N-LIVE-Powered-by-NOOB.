@@ -102,7 +102,75 @@ data class LiveChatMessageSnippet(
     val liveChatId: String? = null,
     val publishedAt: String? = null,
     val displayMessage: String? = null,
-    val textMessageDetails: TextMessageDetails? = null
+    val textMessageDetails: TextMessageDetails? = null,
+    val superChatDetails: SuperChatDetails? = null,
+    val superStickerDetails: SuperStickerDetails? = null,
+    val newSponsorDetails: NewSponsorDetails? = null,
+    val memberMilestoneChatDetails: MemberMilestoneChatDetails? = null,
+    val membershipGiftingDetails: MembershipGiftingDetails? = null,
+    val giftMembershipReceivedDetails: GiftMembershipReceivedDetails? = null,
+    val giftDetails: GiftDetails? = null,
+    val fanFundingEventDetails: FanFundingEventDetails? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SuperChatDetails(
+    val amountMicros: String? = null,
+    val currency: String? = null,
+    val amountDisplayString: String? = null,
+    val userComment: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SuperStickerDetails(
+    val amountMicros: String? = null,
+    val currency: String? = null,
+    val amountDisplayString: String? = null,
+    val stickerId: String? = null,
+    val altText: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class NewSponsorDetails(
+    val memberLevelName: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MemberMilestoneChatDetails(
+    val memberMonth: Int? = null,
+    val memberLevelName: String? = null,
+    val userComment: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MembershipGiftingDetails(
+    val giftMembershipsCount: Int? = null,
+    val giftMembershipsLevelName: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GiftMembershipReceivedDetails(
+    val memberLevelName: String? = null,
+    val gifterChannelId: String? = null,
+    val associatedMembershipGiftingMessageId: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GiftDetails(
+    val jewelsAmount: Int? = null,
+    val giftName: String? = null,
+    val giftUrl: String? = null,
+    val altText: String? = null,
+    val comboCount: Int? = null,
+    val hasVisualEffect: Boolean? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class FanFundingEventDetails(
+    val amountMicros: String? = null,
+    val currency: String? = null,
+    val amountDisplayString: String? = null,
+    val userComment: String? = null
 )
 
 @JsonClass(generateAdapter = true)

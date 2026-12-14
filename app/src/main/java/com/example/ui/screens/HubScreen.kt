@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,7 +35,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -48,8 +49,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import android.os.Build
+import android.widget.Toast
+import org.json.JSONObject
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.BroadcastSessionEntity
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.HighlightMomentEntity
@@ -304,10 +309,50 @@ private fun SettingsAndSecuritySubView(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var clientIdInput by remember(preferences.youtubeOAuthClientId) {
-        mutableStateOf(preferences.youtubeOAuthClientId)
+    val firebaseUser by viewModel.firebaseUser.collectAsStateWithLifecycle()
+    val googleAuthLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            viewModel.handleGoogleAuthorizationIntent(context, result.data)
+        } else {
+            viewModel.googleAuthorizationCancelled()
+        }
     }
     var backupPreviewJson by remember { mutableStateOf<String?>(null) }
+    var pendingExportContent by remember { mutableStateOf<String?>(null) }
+    val jsonDownloadLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val content = pendingExportContent
+        if (uri != null && content != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    ?: error("Não foi possível abrir o arquivo escolhido.")
+            }.onSuccess {
+                Toast.makeText(context, "JSON salvo. Escolha Downloads como destino.", Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(context, "Falha ao salvar JSON: ${it.localizedMessage}", Toast.LENGTH_LONG).show()
+            }
+        }
+        pendingExportContent = null
+    }
+    val reportDownloadLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        val content = pendingExportContent
+        if (uri != null && content != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    ?: error("Não foi possível abrir o arquivo escolhido.")
+            }.onSuccess {
+                Toast.makeText(context, "Relatório salvo. Escolha Downloads como destino.", Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(context, "Falha ao salvar relatório: ${it.localizedMessage}", Toast.LENGTH_LONG).show()
+            }
+        }
+        pendingExportContent = null
+    }
     var showImplementationReport by remember { mutableStateOf(false) }
 
     Column(
@@ -322,26 +367,41 @@ private fun SettingsAndSecuritySubView(
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Integração Oficial YouTube (OAuth 2.0 PKCE)", style = MaterialTheme.typography.titleMedium)
+                Text("Conta Google do aplicativo", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = firebaseUser?.email?.let { "Autenticado no Firebase: $it" } ?: "Não conectado ao Firebase",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (firebaseUser != null) SignalEmerald else StudioAmber
+                )
+                Text(
+                    text = "Este login identifica você no N LIVE. Ele não concede acesso ao canal nem permissões do YouTube.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { viewModel.signInWithGoogle(context) },
+                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("firebase_google_sign_in_button")
+                    ) {
+                        Text(if (firebaseUser != null) "Trocar conta do aplicativo" else "Entrar com Google")
+                    }
+                    if (firebaseUser != null) {
+                        OutlinedButton(onClick = { viewModel.signOutGoogle(context) }) { Text("Sair") }
+                    }
+                }
+                Text("Autorização independente do YouTube (OAuth 2.0)", style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = accountState.statusMessage,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (accountState.isConnected) SignalEmerald else StudioAmber
                 )
-                OutlinedTextField(
-                    value = clientIdInput,
-                    onValueChange = {
-                        clientIdInput = it
-                        viewModel.updatePreferences { p -> p.copy(youtubeOAuthClientId = it) }
-                    },
-                    label = { Text("OAuth Client ID (Google Cloud Console)") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("oauth_client_id_input")
+                Text(
+                    text = "Depois do login no aplicativo, autorize separadamente o acesso ao canal do YouTube. A conta pode ser escolhida na tela oficial do Google.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Redirect URI: com.aistudio.livepulsestudio.kxmpzq:/oauth2redirect • Tokens cifrados com Android Keystore AES-256-GCM.",
+                    text = "Tokens de acesso protegidos pelo Android Keystore AES-256-GCM. O Google renova a autorização quando necessário.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -352,15 +412,15 @@ private fun SettingsAndSecuritySubView(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { viewModel.connectYouTubeOAuth(context) },
+                        onClick = { viewModel.connectYouTubeGoogle(context) { request -> googleAuthLauncher.launch(request) } },
                         modifier = Modifier
                             .weight(1f)
                             .minimumInteractiveComponentSize()
-                            .testTag("connect_youtube_button")
+                            .testTag("connect_google_youtube_button")
                     ) {
                         Icon(Icons.Default.Key, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (accountState.isConnected) "Reconectar YouTube" else "Conectar YouTube")
+                        Text(if (accountState.isConnected) "Trocar conta do YouTube" else "Autorizar canal do YouTube")
                     }
                     if (accountState.isConnected) {
                         OutlinedButton(
@@ -476,22 +536,64 @@ private fun SettingsAndSecuritySubView(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { viewModel.exportBackupJson { backupPreviewJson = it } },
-                        modifier = Modifier.weight(1f)
+                        onClick = {
+                            viewModel.exportBackupJson { backup ->
+                                val diagnostic = JSONObject(backup).apply {
+                                    put("app", "N LIVE")
+                                    put("device", JSONObject().apply {
+                                        put("manufacturer", Build.MANUFACTURER)
+                                        put("model", Build.MODEL)
+                                        put("androidVersion", Build.VERSION.RELEASE)
+                                        put("sdk", Build.VERSION.SDK_INT)
+                                    })
+                                    put("recentLogs", org.json.JSONArray().apply {
+                                        logs.take(300).forEach { entry ->
+                                            put(JSONObject().apply {
+                                                put("timestampMs", entry.createdAtMs)
+                                                put("level", entry.level)
+                                                put("tag", entry.tag)
+                                                put("message", entry.message)
+                                            })
+                                        }
+                                    })
+                                }
+                                pendingExportContent = diagnostic.toString(2)
+                                jsonDownloadLauncher.launch("N-LIVE-diagnostico-${System.currentTimeMillis()}.json")
+                            }
+                        },
+                        modifier = Modifier.weight(1f).testTag("download_diagnostic_json")
                     ) {
                         Icon(Icons.Default.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Backup JSON")
+                        Text("Baixar JSON")
                     }
                     OutlinedButton(
-                        onClick = { showImplementationReport = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("open_implementation_report_button")
+                        onClick = {
+                            val report = buildString {
+                                appendLine("RELATÓRIO DE ERROS — N LIVE")
+                                appendLine("Gerado em: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}")
+                                appendLine("Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}")
+                                appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+                                appendLine("Eventos locais incluídos: ${logs.size.coerceAtMost(500)}")
+                                appendLine()
+                                if (logs.isEmpty()) {
+                                    appendLine("Nenhum evento local foi registrado pelo aplicativo.")
+                                } else {
+                                    logs.take(500).forEach { entry ->
+                                        appendLine("[${entry.createdAtMs}] [${entry.level}] [${entry.tag}] ${entry.message}")
+                                    }
+                                }
+                                appendLine()
+                                appendLine("Observação: contém somente eventos registrados pelo N LIVE; não inclui senhas, tokens OAuth ou chave RTMP.")
+                            }
+                            pendingExportContent = report
+                            reportDownloadLauncher.launch("N-LIVE-relatorio-erros-${System.currentTimeMillis()}.txt")
+                        },
+                        modifier = Modifier.weight(1f).testTag("download_error_report")
                     ) {
                         Icon(Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Relatório Técnico")
+                        Text("Baixar relatório")
                     }
                 }
             }
@@ -528,6 +630,15 @@ private fun SettingsAndSecuritySubView(
                 }
             }
         }
+        OutlinedButton(
+            onClick = { showImplementationReport = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("open_implementation_report_button")
+        ) {
+            Text("Relatório Técnico de Implementação")
+        }
+
         Spacer(Modifier.height(16.dp))
     }
 

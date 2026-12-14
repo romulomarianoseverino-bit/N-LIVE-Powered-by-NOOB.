@@ -29,14 +29,22 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -59,6 +67,10 @@ fun AudioStudioScreen(
     onRequestMicPermission: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val preferences by viewModel.preferences.collectAsState()
+    val availableVoices by viewModel.availableTtsVoices.collectAsState()
+    var voiceMenuExpanded by remember { mutableStateOf(false) }
+
     val audioFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -302,7 +314,7 @@ fun AudioStudioScreen(
                     onValueChange = { floor ->
                         viewModel.updatePreferences { it.copy(duckingFloor = floor) }
                     },
-                    valueRange = 0.05f..0.75f
+                    valueRange = 0f..0.75f
                 )
                 Text(
                     text = "Sensibilidade de detecção de voz (VAD): ${(audioState.vadSensitivity * 100).toInt()}%",
@@ -315,6 +327,81 @@ fun AudioStudioScreen(
                     },
                     valueRange = 0.2f..0.95f
                 )
+            }
+        }
+
+        // AI voice personalization: choices come from the Android TTS engine and persist in DataStore.
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Personalização da voz da IA", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Escolha uma voz instalada no aparelho e ajuste a forma como os comentários são lidos.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                androidx.compose.foundation.layout.Box {
+                    OutlinedButton(
+                        onClick = { voiceMenuExpanded = true },
+                        enabled = availableVoices.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val selected = availableVoices.firstOrNull { it.name == preferences.ttsVoiceName }
+                        Text(selected?.let { "${it.name} • Português (Brasil)" } ?: "Nenhuma voz pt-BR disponível")
+                    }
+                    DropdownMenu(
+                        expanded = voiceMenuExpanded,
+                        onDismissRequest = { voiceMenuExpanded = false }
+                    ) {
+                        availableVoices.forEach { voice ->
+                            DropdownMenuItem(
+                                text = { Text("${voice.name} • ${voice.locale.displayName}") },
+                                onClick = {
+                                    viewModel.updatePreferences { it.copy(ttsVoiceName = voice.name) }
+                                    voiceMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Text("Velocidade: ${"%.2f".format(preferences.ttsRate)}x", style = MaterialTheme.typography.bodyMedium)
+                Slider(
+                    value = preferences.ttsRate,
+                    onValueChange = { value -> viewModel.updatePreferences { it.copy(ttsRate = value) } },
+                    valueRange = 0.6f..2.0f
+                )
+                Text("Tom: ${"%.2f".format(preferences.ttsPitch)}", style = MaterialTheme.typography.bodyMedium)
+                Slider(
+                    value = preferences.ttsPitch,
+                    onValueChange = { value -> viewModel.updatePreferences { it.copy(ttsPitch = value) } },
+                    valueRange = 0.6f..1.6f
+                )
+                Text("Volume da voz: ${(preferences.ttsVolume * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+                Slider(
+                    value = preferences.ttsVolume,
+                    onValueChange = { value -> viewModel.updatePreferences { it.copy(ttsVolume = value) } },
+                    valueRange = 0f..1f
+                )
+                Button(
+                    onClick = { viewModel.previewTtsVoice() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Ouvir demonstração")
+                }
+                if (availableVoices.isEmpty()) {
+                    Text(
+                        "O mecanismo de voz do aparelho ainda não informou vozes disponíveis. Verifique os dados de voz e o idioma nas configurações do Android.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 

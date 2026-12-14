@@ -1,9 +1,11 @@
 package com.example
 
 import android.app.Application
+import com.example.diagnostics.StartupFailureRecorder
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.SecureTokenStore
 import com.example.data.local.StudioDatabase
+import com.example.data.auth.FirebaseGoogleAuthManager
 import com.example.data.repository.StudioRepository
 import com.example.engine.AudioStudioEngine
 import com.example.engine.HardwareTelemetryMonitor
@@ -28,6 +30,8 @@ class LivePulseApplication : Application() {
         private set
     lateinit var oauthManager: YouTubeOAuthManager
         private set
+    lateinit var firebaseGoogleAuthManager: FirebaseGoogleAuthManager
+        private set
     lateinit var ttsManager: SmartTtsManager
         private set
     lateinit var audioEngine: AudioStudioEngine
@@ -43,6 +47,7 @@ class LivePulseApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        StartupFailureRecorder.initialize(this)
         LiveStreamForegroundService.ensureChannels(this)
 
         database = StudioDatabase.getInstance(this)
@@ -50,6 +55,7 @@ class LivePulseApplication : Application() {
         secureTokenStore = SecureTokenStore(this)
         youtubeApiService = YouTubeApiService.create()
         oauthManager = YouTubeOAuthManager(this, secureTokenStore, youtubeApiService)
+        firebaseGoogleAuthManager = FirebaseGoogleAuthManager(this)
 
         ttsManager = SmartTtsManager(this)
         audioEngine = AudioStudioEngine(this)
