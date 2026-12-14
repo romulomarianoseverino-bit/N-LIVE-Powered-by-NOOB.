@@ -484,7 +484,16 @@ class StudioRepository(
                 "giftMembershipReceivedEvent" -> "Presente de membro recebido"
                 "giftEvent" -> "Presente virtual recebido"
                 "fanFundingEvent" -> "Apoio recebido"
-                else -> null
+                "pollEvent" -> "Enquete no chat"
+                "messageDeletedEvent" -> "Mensagem removida do chat"
+                "messageRetractedEvent" -> "Mensagem retirada do chat"
+                "userBannedEvent" -> "Ação de moderação no chat"
+                "chatEndedEvent" -> "Chat encerrado"
+                "sponsorOnlyModeStartedEvent" -> "Modo somente para membros ativado"
+                "sponsorOnlyModeEndedEvent" -> "Modo somente para membros desativado"
+                else -> if (type.isNotBlank() && type != "textMessageEvent" && type != "tombstone") {
+                    "Evento do YouTube: $type"
+                } else null
             }
             if (isNewMessage && eventTitle != null) {
                 LiveStreamForegroundService.postChatOrMomentAlert(
