@@ -191,7 +191,7 @@ class FloatingControlOverlay(
 
     private val bubbleStopButton = TextView(context).apply {
         text = "■"
-        textSize = 8f
+        textSize = 7f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
@@ -202,9 +202,9 @@ class FloatingControlOverlay(
         }
         contentDescription = "Encerrar transmissão"
         visibility = View.GONE
-        layoutParams = FrameLayout.LayoutParams(dp(17), dp(17), Gravity.TOP or Gravity.END).apply {
-            topMargin = dp(2)
-            marginEnd = dp(2)
+        layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(8)
+            marginEnd = dp(6)
         }
     }
 
@@ -869,7 +869,7 @@ class FloatingControlOverlay(
                 dragInitialY = params.y
                 bubbleMoved = false
                 bubbleStopPressed = bubbleStopButton.visibility == View.VISIBLE &&
-                    event.x >= view.width - dp(21) && event.y <= dp(21)
+                    event.x >= view.width - dp(21) && event.y in dp(6)..dp(24)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
