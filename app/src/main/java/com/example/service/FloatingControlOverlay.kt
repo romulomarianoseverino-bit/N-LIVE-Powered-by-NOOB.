@@ -675,12 +675,11 @@ class FloatingControlOverlay(
             expandedTopRow.removeAllViews()
             expandedBottomRow.removeAllViews()
             if (page == Page.CLOSED) {
-                timerLabel.textSize = 12f
+                // Timer remains centered over the badge artwork in collapsed mode.
+                timerLabel.textSize = 13f
                 timerLabel.background = rounded(0xCC171A20.toInt(), 8)
-                timerLabel.setPadding(dp(5), dp(1), dp(5), dp(1))
-                timerLabel.layoutParams = FrameLayout.LayoutParams(-2, dp(15), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                    bottomMargin = dp(5)
-                }
+                timerLabel.setPadding(dp(6), dp(2), dp(6), dp(2))
+                timerLabel.layoutParams = FrameLayout.LayoutParams(-2, dp(22), Gravity.CENTER)
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
                 expandedBottomRow.visibility = View.GONE
