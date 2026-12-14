@@ -3,9 +3,14 @@ package com.example.service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -17,11 +22,112 @@ import android.view.ViewGroup
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+
+
+/**
+ * Emblema vetorial do canal, renderizado em Canvas para funcionar offline.
+ * Ajuste as cores neste bloco. O cronômetro é uma camada independente por cima.
+ */
+private class NoobNosGamesBadgeView(context: Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private fun d(v: Float) = v * density
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val cx = w / 2f
+        val cy = h / 2f
+        val radius = minOf(w, h) * .49f
+        val outer = RectF(cx-radius, cy-radius, cx+radius, cy+radius)
+
+        p.shader = LinearGradient(0f, 0f, w, h,
+            intArrayOf(0xFF101A2B.toInt(), 0xFF253B59.toInt(), 0xFF10131D.toInt()),
+            null, Shader.TileMode.CLAMP)
+        p.style = Paint.Style.FILL
+        canvas.drawCircle(cx, cy, radius, p)
+        p.shader = null
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = d(2.2f)
+        p.color = 0xFF070B12.toInt()
+        canvas.drawCircle(cx, cy, radius-d(1.5f), p)
+        p.style = Paint.Style.FILL
+
+        val save = canvas.save()
+        val clip = Path().apply { addCircle(cx, cy, radius-d(4f), Path.Direction.CW) }
+        canvas.clipPath(clip)
+
+        // Fundo ilustrado com luzes suaves e silhueta de cenário.
+        p.color = 0xFF172A43.toInt()
+        canvas.drawOval(RectF(cx-radius*.85f, cy-radius*.15f, cx+radius*.85f, cy+radius*1.15f), p)
+        p.color = 0xFF0D1727.toInt()
+        canvas.drawOval(RectF(cx-radius*.9f, cy+radius*.38f, cx+radius*.9f, cy+radius*1.18f), p)
+
+        // Casal estilizado: rapaz à esquerda, moça à direita.
+        drawPerson(canvas, cx-radius*.25f, cy+radius*.04f, radius*.34f, false)
+        drawPerson(canvas, cx+radius*.25f, cy+radius*.04f, radius*.34f, true)
+
+        // Texto curvo superior: NOOB em azul gelo com contorno escuro.
+        val topPath = Path().apply {
+            addArc(RectF(cx-radius*.76f, cy-radius*.82f, cx+radius*.76f, cy+radius*.62f), 205f, 130f)
+        }
+        drawArcText(canvas, "NOOB", topPath, d(11f), 0xFFBDEBFF.toInt(), 0xFF07111F.toInt())
+
+        // Texto curvo inferior: NOS GAMES em vermelho/laranja.
+        val bottomPath = Path().apply {
+            addArc(RectF(cx-radius*.82f, cy-radius*.38f, cx+radius*.82f, cy+radius*1.12f), 45f, 90f)
+        }
+        drawArcText(canvas, "NOS GAMES", bottomPath, d(8.5f), 0xFFFF6B3D.toInt(), 0xFF1A0808.toInt())
+        canvas.restoreToCount(save)
+    }
+
+    private fun drawPerson(canvas: Canvas, x: Float, y: Float, scale: Float, woman: Boolean) {
+        val headR = scale*.27f
+        // Ombros e tronco.
+        p.color = if (woman) 0xFFB66D64.toInt() else 0xFF647C9C.toInt()
+        canvas.drawRoundRect(RectF(x-scale*.48f, y+scale*.45f, x+scale*.48f, y+scale*1.55f),
+            d(8f), d(8f), p)
+        // Pescoço e rosto.
+        p.color = 0xFFE8B99D.toInt()
+        canvas.drawRoundRect(RectF(x-headR*.42f, y+headR*.48f, x+headR*.42f, y+headR*1.35f),
+            d(3f), d(3f), p)
+        canvas.drawCircle(x, y, headR, p)
+        // Cabelo escuro; a moça recebe cabelo mais longo.
+        p.color = if (woman) 0xFF211923.toInt() else 0xFF171A22.toInt()
+        canvas.drawArc(RectF(x-headR*1.08f, y-headR*1.08f, x+headR*1.08f, y+headR*1.08f),
+            180f, 180f, true, p)
+        if (woman) {
+            canvas.drawRoundRect(RectF(x-headR*1.02f, y-headR*.15f, x-headR*.55f, y+headR*2.35f),
+                d(5f), d(5f), p)
+            canvas.drawRoundRect(RectF(x+headR*.55f, y-headR*.15f, x+headR*1.02f, y+headR*2.35f),
+                d(5f), d(5f), p)
+        }
+        // Braços cruzados sobre o peito.
+        p.color = if (woman) 0xFFE5B197.toInt() else 0xFFD8AA91.toInt()
+        p.strokeWidth = d(5f)
+        p.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(x-scale*.38f, y+scale*.78f, x+scale*.32f, y+scale*1.05f, p)
+        canvas.drawLine(x+scale*.38f, y+scale*.78f, x-scale*.32f, y+scale*1.05f, p)
+    }
+
+    private fun drawArcText(canvas: Canvas, text: String, path: Path, size: Float, fill: Int, stroke: Int) {
+        p.typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+        p.textSize = size
+        p.textAlign = Paint.Align.CENTER
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = d(2.6f)
+        p.color = stroke
+        canvas.drawTextOnPath(text, path, 0f, 0f, p)
+        p.style = Paint.Style.FILL
+        p.color = fill
+        canvas.drawTextOnPath(text, path, 0f, -d(1f), p)
+    }
+}
 
 /**
  * Floating N LIVE controls:
@@ -60,9 +166,10 @@ class FloatingControlOverlay(
     private val handler = Handler(Looper.getMainLooper())
     // Collapsed logo bubble matches the ~50dp circle in the One UI reference.
     // Expanded controls keep the same circular style, with a modestly larger logo.
-    private val bubbleSize = dp(50)
-    private val expandedSideSize = dp(48)
-    private val expandedCenterSize = dp(64)
+    // Ajuste aqui o diâmetro da bolinha principal e o tamanho dos controles laterais.
+    private val bubbleSize = dp(88)
+    private val expandedSideSize = dp(54)
+    private val expandedCenterSize = dp(88)
 
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -129,48 +236,23 @@ class FloatingControlOverlay(
     }
 
     private val profileBubble = FrameLayout(context).apply {
-        // Compact N LIVE bubble with the orange/red channel ring.
-        // Padding keeps the logo/fallback content inside the ring instead of covering it.
+        // Emblema NOOB NOS GAMES desenhado localmente: não depende de imagens externas.
         setPadding(dp(3), dp(3), dp(3), dp(3))
         background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(
-                0xFFFF861F.toInt(),
-                0xFFFF3D68.toInt(),
-                0xFFB34CFF.toInt()
-            )
+            intArrayOf(0xFF111722.toInt(), 0xFF343B49.toInt(), 0xFF111722.toInt())
         ).apply {
             shape = GradientDrawable.OVAL
+            setStroke(dp(3), 0xFF090D14.toInt())
         }
         clipToOutline = true
-        contentDescription = "Abrir controles do N LIVE"
+        contentDescription = "Emblema NOOB NOS GAMES — abrir controles"
         isClickable = true
         isFocusable = true
         layoutParams = LinearLayout.LayoutParams(bubbleSize, bubbleSize)
     }
 
-    private val fallbackLabel = TextView(context).apply {
-        text = "N"
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(0xFF252B35.toInt())
-        }
-        clipToOutline = true
-        setTextColor(Color.WHITE)
-        textSize = 21f
-        gravity = Gravity.CENTER
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
-        layoutParams = FrameLayout.LayoutParams(-1, -1)
-    }
-
-    private val logoView = ImageView(context).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(0xFF252B35.toInt())
-        }
-        clipToOutline = true
-        visibility = View.GONE
+    private val badgeArtwork = NoobNosGamesBadgeView(context).apply {
         layoutParams = FrameLayout.LayoutParams(-1, -1)
     }
 
@@ -288,8 +370,7 @@ class FloatingControlOverlay(
     }
 
     init {
-        profileBubble.addView(fallbackLabel)
-        profileBubble.addView(logoView)
+        profileBubble.addView(badgeArtwork)
         profileBubble.addView(timerLabel)
 
         // The closed state is only the circular channel avatar. The elapsed timer
@@ -501,7 +582,6 @@ class FloatingControlOverlay(
         stopLiveButton.setOnClickListener { onStopLive() }
 
         installDrag()
-        loadSavedLogo()
         refresh()
         showPage(Page.CLOSED)
     }
@@ -594,7 +674,7 @@ class FloatingControlOverlay(
             expandedTopRow.removeAllViews()
             expandedBottomRow.removeAllViews()
             if (page == Page.CLOSED) {
-                timerLabel.textSize = 10f
+                timerLabel.textSize = 12f
                 timerLabel.background = rounded(0xCC171A20.toInt(), 8)
                 timerLabel.setPadding(dp(5), dp(1), dp(5), dp(1))
                 timerLabel.layoutParams = FrameLayout.LayoutParams(-2, dp(15), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
@@ -621,14 +701,14 @@ class FloatingControlOverlay(
                 val horizontalGap = dp(7)
                 val actionSize = expandedSideSize
                 val centerSize = expandedCenterSize
-                quickPauseButton.textSize = 22f
-                quickToolsButton.textSize = 22f
-                quickStopButton.textSize = 21f
-                quickBrushButton.textSize = 21f
-                timerLabel.textSize = 11f
+                quickPauseButton.textSize = 23f
+                quickToolsButton.textSize = 23f
+                quickStopButton.textSize = 22f
+                quickBrushButton.textSize = 22f
+                timerLabel.textSize = 14f
                 timerLabel.background = null
                 timerLabel.setPadding(dp(2), 0, dp(2), 0)
-                timerLabel.layoutParams = FrameLayout.LayoutParams(-2, dp(38), Gravity.CENTER)
+                timerLabel.layoutParams = FrameLayout.LayoutParams(-2, dp(24), Gravity.CENTER)
                 val rowParams = LinearLayout.LayoutParams(-2, actionSize).apply {
                     marginStart = horizontalGap / 2
                     marginEnd = horizontalGap / 2
@@ -702,19 +782,6 @@ class FloatingControlOverlay(
         if (paused) onResume() else onPause()
     }
 
-    private fun loadSavedLogo() {
-        val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_LOGO_URI, null)
-        if (saved.isNullOrBlank()) return
-        runCatching {
-            logoView.setImageURI(Uri.parse(saved))
-            if (logoView.drawable != null) {
-                logoView.visibility = View.VISIBLE
-                fallbackLabel.visibility = View.GONE
-            }
-        }
-    }
-
     private fun refresh() {
         val (recording, paused, streaming) = stateProvider()
         val connecting = connectingProvider()
@@ -728,7 +795,7 @@ class FloatingControlOverlay(
                 if (!attached || page != Page.CLOSED || !root.isAttachedToWindow) return@post
                 val screenWidth = context.resources.displayMetrics.widthPixels
                 params.x = ((screenWidth - root.width) / 2).coerceAtLeast(0)
-                params.y = dp(0)
+                params.y = -dp(14)
                 runCatching { windowManager.updateViewLayout(root, params) }
             }
         }
@@ -903,7 +970,8 @@ class FloatingControlOverlay(
         val maxX = (metrics.widthPixels - root.width).coerceAtLeast(0)
         val maxY = (metrics.heightPixels - root.height).coerceAtLeast(0)
         params.x = params.x.coerceIn(0, maxX)
-        params.y = params.y.coerceIn(0, maxY)
+        val minY = if (stateProvider().third && page == Page.CLOSED) -dp(14) else 0
+        params.y = params.y.coerceIn(minY, maxY)
         runCatching { windowManager.updateViewLayout(root, params) }
             .onFailure {
                 com.example.diagnostics.StartupFailureRecorder.recordException(
