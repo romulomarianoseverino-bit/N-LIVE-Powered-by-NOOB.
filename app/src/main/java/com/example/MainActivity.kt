@@ -61,6 +61,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.domain.model.StreamLifecycleState
+import com.example.ui.components.LiveFloatingControls
 import com.example.ui.screens.AudioStudioScreen
 import com.example.ui.screens.BroadcastScreen
 import com.example.ui.screens.ChatScreen
@@ -327,6 +328,21 @@ fun LivePulseRootApp(viewModel: StudioViewModel) {
                                 aiCapability = aiCapability
                             )
                         }
+                    }
+                    if (isLive) {
+                        LiveFloatingControls(
+                            viewerCount = liveViewersCount,
+                            messages = approvedMessages,
+                            onOpenChat = {
+                                navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
+                            },
+                            onOpenTools = {
+                                navController.navigate(ROUTE_HUB) { launchSingleTop = true }
+                            },
+                            onEndLive = { viewModel.endActiveBroadcast() },
+                            onMarkMoment = { viewModel.markCurrentMoment() },
+                            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
+                        )
                     }
                 }
             }
