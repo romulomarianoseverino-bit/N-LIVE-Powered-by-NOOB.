@@ -79,7 +79,7 @@ fun LiveFloatingControls(
                 }
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(52.dp)
                         .shadow(8.dp, CircleShape)
                         .background(ComposeBrush.linearGradient(listOf(Color(0xFFFF6A00), Color(0xFFFF315D), Color(0xFF9B43E8))), CircleShape)
                         .padding(3.dp)
@@ -93,7 +93,7 @@ fun LiveFloatingControls(
                     Image(
                         painter = painterResource(R.drawable.ic_launcher_art_1795983866867),
                         contentDescription = "Abrir controles N LIVE",
-                        modifier = Modifier.size(32.dp).clip(CircleShape)
+                        modifier = Modifier.size(44.dp).clip(CircleShape)
                     )
                     Surface(
                         modifier = Modifier.align(Alignment.BottomCenter),
