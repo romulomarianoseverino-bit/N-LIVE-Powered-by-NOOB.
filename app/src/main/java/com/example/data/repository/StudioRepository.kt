@@ -457,6 +457,11 @@ class StudioRepository(
                 "fanFundingEvent" -> snippet?.fanFundingEventDetails?.let { details ->
                     listOfNotNull(details.amountDisplayString, details.userComment?.takeIf { it.isNotBlank() }).joinToString(" — ")
                 }.orEmpty()
+                "pollEvent" -> displayText.ifBlank { "Enquete do chat atualizada" }
+                "chatEndedEvent" -> "O chat da transmissão foi encerrado."
+                "sponsorOnlyModeStartedEvent" -> "O chat ficou disponível apenas para membros."
+                "sponsorOnlyModeEndedEvent" -> "O chat voltou a ficar disponível para todos."
+                "tombstone" -> "Uma mensagem foi removida do chat."
                 else -> ""
             }
             val messageText = displayText.ifBlank { eventDetails.ifBlank { type } }
@@ -484,6 +489,11 @@ class StudioRepository(
                 "giftMembershipReceivedEvent" -> "Presente de membro recebido"
                 "giftEvent" -> "Presente virtual recebido"
                 "fanFundingEvent" -> "Apoio recebido"
+                "pollEvent" -> "Evento de enquete no chat"
+                "chatEndedEvent" -> "Chat da transmissão encerrado"
+                "sponsorOnlyModeStartedEvent" -> "Modo exclusivo para membros ativado"
+                "sponsorOnlyModeEndedEvent" -> "Modo exclusivo para membros encerrado"
+                "tombstone" -> "Mensagem removida do chat"
                 else -> null
             }
             if (isNewMessage && eventTitle != null) {
