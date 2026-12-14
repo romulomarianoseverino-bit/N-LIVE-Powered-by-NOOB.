@@ -2,182 +2,174 @@ package com.example.network
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.util.Base64
-import androidx.browser.customtabs.CustomTabsIntent
+import androidx.activity.result.IntentSenderRequest
 import com.example.data.local.SecureTokenStore
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
+import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.FormBody
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONObject
-import java.security.MessageDigest
-import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
 
 /**
- * Official OAuth 2.0 PKCE authentication flow (RFC 8252) for YouTube Data API v3.
- * Uses Chrome Custom Tabs and stores tokens encrypted via Android Keystore AES-256-GCM.
+ * Native Google authorization for YouTube Data API v3.
+ *
+ * Account selection and consent are handled by Google Play services.
+ * Access tokens are encrypted with Android Keystore AES-256-GCM.
+ * No OAuth client ID is entered or stored in the app settings.
  */
 class YouTubeOAuthManager(
     private val context: Context,
     private val tokenStore: SecureTokenStore,
     private val apiService: YouTubeApiService
 ) {
-    private val httpClient = OkHttpClient()
-    private val prefs = context.getSharedPreferences("livepulse_pkce_state", Context.MODE_PRIVATE)
-
     companion object {
-        const val REDIRECT_URI = "com.aistudio.livepulsestudio.kxmpzq:/oauth2redirect"
-        private const val AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
-        private const val TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
-        private const val REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke"
-        private val SCOPES = listOf(
-            "https://www.googleapis.com/auth/youtube",
-            "https://www.googleapis.com/auth/youtube.force-ssl",
-            "https://www.googleapis.com/auth/youtube.upload"
+        private val YOUTUBE_SCOPES = listOf(
+            // Escopo de gerenciamento do YouTube usado pelas funções do canal,
+            // transmissões ao vivo, chat e envio de vídeos do aplicativo.
+            Scope("https://www.googleapis.com/auth/youtube")
         )
+        private const val ACCESS_TOKEN_LIFETIME_MS = 55L * 60L * 1000L
     }
 
-    fun launchAuthorizationFlow(activityContext: Context, clientId: String): Result<Unit> {
-        val cleanId = clientId.trim()
-        if (cleanId.isBlank()) {
-            return Result.failure(IllegalArgumentException("Informe o OAuth Client ID do seu projeto Google Cloud nas Configurações."))
+    private fun authorizationRequest(forceAccountChooser: Boolean = false): AuthorizationRequest {
+        val builder = AuthorizationRequest.builder()
+            .setRequestedScopes(YOUTUBE_SCOPES)
+        if (forceAccountChooser) {
+            builder.setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
         }
-        val verifier = generateCodeVerifier()
-        val challenge = generateCodeChallenge(verifier)
-        val state = generateCodeVerifier().take(24)
-
-        prefs.edit()
-            .putString("verifier", verifier)
-            .putString("state", state)
-            .putString("client_id", cleanId)
-            .apply()
-
-        val authUri = Uri.parse(AUTH_ENDPOINT).buildUpon()
-            .appendQueryParameter("client_id", cleanId)
-            .appendQueryParameter("redirect_uri", REDIRECT_URI)
-            .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("scope", SCOPES.joinToString(" "))
-            .appendQueryParameter("code_challenge", challenge)
-            .appendQueryParameter("code_challenge_method", "S256")
-            .appendQueryParameter("state", state)
-            .appendQueryParameter("access_type", "offline")
-            .appendQueryParameter("prompt", "consent")
-            .build()
-
-        return runCatching {
-            val customTabsIntent = CustomTabsIntent.Builder().build()
-            customTabsIntent.launchUrl(activityContext, authUri)
-        }
+        return builder.build()
     }
 
-    suspend fun handleAuthRedirect(intent: Intent?): Result<SecureTokenStore.OAuthTokens> = withContext(Dispatchers.IO) {
-        val uri = intent?.data ?: return@withContext Result.failure(IllegalStateException("URI de retorno OAuth ausente"))
-        if (!uri.toString().startsWith("com.aistudio.livepulsestudio.kxmpzq")) {
-            return@withContext Result.failure(IllegalStateException("URI não pertence ao fluxo OAuth"))
-        }
-        val error = uri.getQueryParameter("error")
-        if (!error.isNullOrBlank()) {
-            return@withContext Result.failure(IllegalStateException("Autorização recusada: $error"))
-        }
-        val code = uri.getQueryParameter("code")
-            ?: return@withContext Result.failure(IllegalStateException("Código de autorização ausente"))
-        val returnedState = uri.getQueryParameter("state")
-        val expectedState = prefs.getString("state", null)
-        if (expectedState != null && returnedState != expectedState) {
-            return@withContext Result.failure(IllegalStateException("Validação de state OAuth falhou"))
-        }
-        val verifier = prefs.getString("verifier", null)
-            ?: return@withContext Result.failure(IllegalStateException("Code verifier PKCE expirado"))
-        val clientId = prefs.getString("client_id", "") ?: ""
+    /**
+     * Starts Google's native account/consent flow. If authorization was already
+     * granted, Google may return an access token without showing a chooser.
+     * The UI can revoke the previous grant first when the user explicitly
+     * chooses to switch accounts.
+     */
+    fun launchAuthorizationFlow(
+        activityContext: Context,
+        onResolution: (IntentSenderRequest) -> Unit,
+        onAuthorized: (String) -> Unit,
+        onFailure: (Throwable) -> Unit
+    ) {
+        Identity.getAuthorizationClient(activityContext)
+            .authorize(authorizationRequest(forceAccountChooser = true))
+            .addOnSuccessListener { result ->
+                if (result.hasResolution()) {
+                    val pendingIntent = result.pendingIntent
+                    if (pendingIntent == null) {
+                        onFailure(IllegalStateException("O Google não forneceu a confirmação de autorização."))
+                    } else {
+                        onResolution(
+                            IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                        )
+                    }
+                } else {
+                    val accessToken = result.accessToken
+                    if (accessToken.isNullOrBlank()) {
+                        onFailure(IllegalStateException("O Google não retornou um token de acesso."))
+                    } else {
+                        onAuthorized(accessToken)
+                    }
+                }
+            }
+            .addOnFailureListener { error -> onFailure(error) }
+    }
 
-        val form = FormBody.Builder()
-            .add("code", code)
-            .add("client_id", clientId)
-            .add("redirect_uri", REDIRECT_URI)
-            .add("grant_type", "authorization_code")
-            .add("code_verifier", verifier)
-            .build()
-
-        val req = Request.Builder().url(TOKEN_ENDPOINT).post(form).build()
-        val response = httpClient.newCall(req).execute()
-        val bodyStr = response.body?.string().orEmpty()
-        if (!response.isSuccessful) {
-            return@withContext Result.failure(IllegalStateException("Erro ao trocar token (${response.code}): $bodyStr"))
+    suspend fun handleAuthorizationResult(
+        activityContext: Context,
+        intent: Intent?
+    ): Result<SecureTokenStore.OAuthTokens> = withContext(Dispatchers.IO) {
+        if (intent == null) {
+            return@withContext Result.failure(
+                IllegalStateException("O Google não retornou os dados da autorização.")
+            )
         }
+        val authorization = runCatching {
+            Identity.getAuthorizationClient(activityContext)
+                .getAuthorizationResultFromIntent(intent)
+        }.getOrElse { return@withContext Result.failure(it) }
 
-        val json = JSONObject(bodyStr)
-        val accessToken = json.optString("access_token")
-        val refreshToken = json.optString("refresh_token")
-        val expiresInSec = json.optLong("expires_in", 3600L)
-        val expiresAt = System.currentTimeMillis() + expiresInSec * 1000L
+        val accessToken = authorization.accessToken?.takeIf { it.isNotBlank() }
+            ?: return@withContext Result.failure(
+                IllegalStateException("O Google não retornou um token de acesso válido.")
+            )
+        persistAccessToken(accessToken)
+    }
+
+    suspend fun persistAccessToken(
+        accessToken: String
+    ): Result<SecureTokenStore.OAuthTokens> = withContext(Dispatchers.IO) {
+        if (accessToken.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("O Google retornou um token de acesso vazio.")
+            )
+        }
 
         var channelId = ""
         var channelTitle = ""
         runCatching {
-            val chResp = apiService.getMyChannel("Bearer $accessToken")
-            val ch = chResp.body()?.items?.firstOrNull()
-            channelId = ch?.id.orEmpty()
-            channelTitle = ch?.snippet?.title.orEmpty()
+            val response = apiService.getMyChannel("Bearer $accessToken")
+            val channel = response.body()?.items?.firstOrNull()
+            channelId = channel?.id.orEmpty()
+            channelTitle = channel?.snippet?.title.orEmpty()
         }
 
         val tokens = SecureTokenStore.OAuthTokens(
             accessToken = accessToken,
-            refreshToken = refreshToken,
-            expiresAtMs = expiresAt,
+            refreshToken = "",
+            expiresAtMs = System.currentTimeMillis() + ACCESS_TOKEN_LIFETIME_MS,
             channelId = channelId,
             channelTitle = channelTitle
         )
-        tokenStore.saveTokens(tokens)
-        prefs.edit().clear().apply()
-        Result.success(tokens)
+        runCatching { tokenStore.saveTokens(tokens) }
+            .fold(
+                onSuccess = { Result.success(tokens) },
+                onFailure = { Result.failure(it) }
+            )
     }
 
-    suspend fun getValidAccessToken(clientId: String): String? = withContext(Dispatchers.IO) {
-        val current = tokenStore.loadTokens()
-        if (current.isValid) return@withContext current.accessToken
-        if (current.refreshToken.isBlank() || clientId.isBlank()) return@withContext null
+    /**
+     * Reuses a still-valid encrypted token. Once it expires, asks Google for
+     * authorization again; if user interaction is required, returns null so
+     * the UI can ask the user to reconnect instead of launching UI in background.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun getValidAccessToken(legacyClientId: String = ""): String? =
+        withContext(Dispatchers.IO) {
+            val cached = tokenStore.loadTokens()
+            if (cached.isValid) return@withContext cached.accessToken
 
-        val form = FormBody.Builder()
-            .add("client_id", clientId.trim())
-            .add("refresh_token", current.refreshToken)
-            .add("grant_type", "refresh_token")
-            .build()
+            val authorization = runCatching {
+                Tasks.await(
+                    Identity.getAuthorizationClient(context).authorize(authorizationRequest()),
+                    30,
+                    TimeUnit.SECONDS
+                )
+            }.getOrNull() ?: return@withContext null
 
-        val req = Request.Builder().url(TOKEN_ENDPOINT).post(form).build()
-        val resp = runCatching { httpClient.newCall(req).execute() }.getOrNull() ?: return@withContext null
-        val bodyStr = resp.body?.string().orEmpty()
-        if (!resp.isSuccessful) return@withContext null
+            if (authorization.hasResolution()) return@withContext null
+            val accessToken = authorization.accessToken?.takeIf { it.isNotBlank() }
+                ?: return@withContext null
+            val saved = persistAccessToken(accessToken)
+            saved.getOrNull()?.accessToken
+        }
 
-        val json = runCatching { JSONObject(bodyStr) }.getOrNull() ?: return@withContext null
-        val newAccess = json.optString("access_token")
-        if (newAccess.isBlank()) return@withContext null
-        val expiresAt = System.currentTimeMillis() + json.optLong("expires_in", 3600L) * 1000L
-        val updated = current.copy(accessToken = newAccess, expiresAtMs = expiresAt)
-        tokenStore.saveTokens(updated)
-        newAccess
-    }
-
-    suspend fun disconnect(): Unit = withContext(Dispatchers.IO) {
+    suspend fun disconnect() = withContext(Dispatchers.IO) {
         val current = tokenStore.loadTokens()
         if (current.accessToken.isNotBlank()) {
             runCatching {
-                val form = FormBody.Builder().add("token", current.accessToken).build()
-                httpClient.newCall(Request.Builder().url(REVOKE_ENDPOINT).post(form).build()).execute()
+                Tasks.await(
+                    Identity.getAuthorizationClient(context)
+                        .clearToken(ClearTokenRequest.builder().setToken(current.accessToken).build()),
+                    30,
+                    TimeUnit.SECONDS
+                )
             }
         }
         tokenStore.clearTokens()
-    }
-
-    private fun generateCodeVerifier(): String {
-        val bytes = ByteArray(32)
-        SecureRandom().nextBytes(bytes)
-        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-    }
-
-    private fun generateCodeChallenge(verifier: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
-        return Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
 }

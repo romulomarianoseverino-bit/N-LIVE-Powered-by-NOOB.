@@ -125,7 +125,9 @@ class LocalSafetyFilter {
             recentMessageFingerprints.removeFirst()
         }
         val fingerprint = "${authorName.lowercase()}::$normalized"
-        val duplicateCount = recentMessageFingerprints.count { it.first == fingerprint || it.first.endsWith("::$normalized") }
+        // Similar comments from different viewers are normal chat participation,
+        // not spam. Only count repeats from the same author.
+        val duplicateCount = recentMessageFingerprints.count { it.first == fingerprint }
         recentMessageFingerprints.addLast(fingerprint to nowMs)
         if (duplicateCount >= 2 && normalized.length >= 4) {
             risk += 0.65f
