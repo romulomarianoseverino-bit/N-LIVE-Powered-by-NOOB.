@@ -291,9 +291,7 @@ class StudioRepository(
                 "sponsorOnlyModeEndedEvent" -> "Modo somente membros desativado"
                 "messagePurchaseAnnouncementEvent" -> "Compra anunciada"
                 "fanFundingEvent" -> "Apoio recebido"
-                else -> type
-                    .removeSuffix("Event")
-                    .replace(Regex("([a-z])([A-Z])"), "$1 $2")
+                else -> type.removeSuffix("Event").replace("_", " ")
                     .replaceFirstChar { it.uppercase() }
                     .ifBlank { "Evento do YouTube" }
             }
