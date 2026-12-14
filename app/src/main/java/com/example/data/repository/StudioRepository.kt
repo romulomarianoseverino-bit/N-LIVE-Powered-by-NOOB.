@@ -270,21 +270,89 @@ class StudioRepository(
         val body = resp.body() ?: return null
         val format = runCatching { StreamFormat.valueOf(session.format) }.getOrDefault(StreamFormat.HORIZONTAL_16_9)
         body.items.forEach { item ->
-            val text = item.snippet?.displayMessage ?: item.snippet?.textMessageDetails?.messageText ?: ""
-            val author = item.authorDetails?.displayName ?: "Espectador"
-            ingestChatMessage(
-                messageId = item.id,
-                sessionId = session.id,
-                originFormat = format,
-                authorName = author,
-                authorChannelId = item.authorDetails?.channelId.orEmpty(),
-                isOwner = item.authorDetails?.isChatOwner == true,
-                isModerator = item.authorDetails?.isChatModerator == true,
-                isSponsor = item.authorDetails?.isChatSponsor == true,
-                text = text,
-                youtubeModerationState = null,
-                youtubePublishedAt = item.snippet?.publishedAt.orEmpty()
-            )
+            val snippet = item.snippet
+            val type = snippet?.type.orEmpty()
+            val author = item.authorDetails?.displayName ?: "YouTube"
+            val eventTitle = when (type) {
+                "superChatEvent" -> "Super Chat"
+                "superStickerEvent" -> "Super Sticker"
+                "newSponsorEvent" -> "Novo membro"
+                "memberMilestoneChatEvent" -> "Marco de membro"
+                "membershipGiftingEvent" -> "Membros presenteados"
+                "giftMembershipReceivedEvent" -> "Presente de membro recebido"
+                "pollStartedEvent" -> "Enquete iniciada"
+                "pollUpdatedEvent" -> "Enquete atualizada"
+                "pollEndedEvent" -> "Enquete encerrada"
+                "messageDeletedEvent" -> "Mensagem removida"
+                "messageRetractedEvent" -> "Mensagem retirada"
+                "userBannedEvent" -> "Moderação do chat"
+                "chatEndedEvent" -> "Chat encerrado"
+                "sponsorOnlyModeStartedEvent" -> "Modo somente membros ativado"
+                "sponsorOnlyModeEndedEvent" -> "Modo somente membros desativado"
+                "messagePurchaseAnnouncementEvent" -> "Compra anunciada"
+                "fanFundingEvent" -> "Apoio recebido"
+                else -> type
+                    .removeSuffix("Event")
+                    .replace(Regex("([a-z])([A-Z])"), "$1 $2")
+                    .replaceFirstChar { it.uppercase() }
+                    .ifBlank { "Evento do YouTube" }
+            }
+            val detailText = when (type) {
+                "superChatEvent" -> listOfNotNull(
+                    snippet?.superChatDetails?.amountDisplayString,
+                    snippet?.superChatDetails?.userComment
+                ).joinToString(" — ")
+                "superStickerEvent" -> listOfNotNull(
+                    snippet?.superStickerDetails?.amountDisplayString,
+                    snippet?.superStickerDetails?.superStickerMetadata?.altText
+                ).joinToString(" — ")
+                "newSponsorEvent" -> snippet?.newSponsorDetails?.memberLevelName?.let { "Nível: $it" }.orEmpty()
+                "memberMilestoneChatEvent" -> listOfNotNull(
+                    snippet?.memberMilestoneChatDetails?.memberMonth?.let { "$it meses como membro" },
+                    snippet?.memberMilestoneChatDetails?.memberLevelName,
+                    snippet?.memberMilestoneChatDetails?.userComment
+                ).joinToString(" — ")
+                "membershipGiftingEvent" -> listOfNotNull(
+                    snippet?.membershipGiftingDetails?.giftMembershipsCount?.let { "$it presente(s)" },
+                    snippet?.membershipGiftingDetails?.giftMembershipsLevelName
+                ).joinToString(" — ")
+                "giftMembershipReceivedEvent" -> snippet?.giftMembershipReceivedDetails?.memberLevelName?.let { "Nível: $it" }.orEmpty()
+                "pollStartedEvent", "pollUpdatedEvent", "pollEndedEvent" ->
+                    snippet?.pollDetails?.metadata?.questionText.orEmpty()
+                "userBannedEvent" -> snippet?.userBannedDetails?.bannedUserDetails?.displayName?.let { "Usuário: $it" }.orEmpty()
+                else -> ""
+            }
+            val text = snippet?.displayMessage
+                ?.takeIf { it.isNotBlank() }
+                ?: snippet?.textMessageDetails?.messageText
+                    ?.takeIf { it.isNotBlank() }
+                ?: detailText.takeIf { it.isNotBlank() }
+                ?: if (type == "textMessageEvent") "" else eventTitle
+            val isYouTubeEvent = type.isNotBlank() && type != "textMessageEvent" && type != "tombstone"
+            val alreadyReceived = dao.messageExists(item.id)
+            if (text.isNotBlank()) {
+                ingestChatMessage(
+                    messageId = item.id,
+                    sessionId = session.id,
+                    originFormat = format,
+                    authorName = author,
+                    authorChannelId = item.authorDetails?.channelId.orEmpty(),
+                    isOwner = item.authorDetails?.isChatOwner == true,
+                    isModerator = item.authorDetails?.isChatModerator == true,
+                    isSponsor = item.authorDetails?.isChatSponsor == true,
+                    text = if (isYouTubeEvent) "[$eventTitle] $text" else text,
+                    youtubeModerationState = null,
+                    youtubePublishedAt = snippet?.publishedAt.orEmpty()
+                )
+            }
+            if (isYouTubeEvent && !alreadyReceived) {
+                LiveStreamForegroundService.postChatOrMomentAlert(
+                    context = context,
+                    title = eventTitle,
+                    body = if (text.isBlank()) author else "$author: $text",
+                    notificationId = (item.id.hashCode() and 0x7FFF) + 8000
+                )
+            }
         }
 
         val nextDelay = (body.pollingIntervalMillis ?: 5000L).coerceAtLeast(3000L)
