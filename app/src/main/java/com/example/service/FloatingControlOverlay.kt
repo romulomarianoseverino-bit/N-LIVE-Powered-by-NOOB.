@@ -189,6 +189,25 @@ class FloatingControlOverlay(
         }
     }
 
+    private val bubbleStopButton = TextView(context).apply {
+        text = "■"
+        textSize = 8f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xFFE53945.toInt())
+            setStroke(dp(1), 0xFFFFFFFF.toInt())
+        }
+        contentDescription = "Encerrar transmissão"
+        visibility = View.GONE
+        layoutParams = FrameLayout.LayoutParams(dp(17), dp(17), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(2)
+            marginEnd = dp(2)
+        }
+    }
+
     private val panel = createPanel()
     private val settingsPanel = createPanel().apply {
         visibility = View.VISIBLE
@@ -293,6 +312,7 @@ class FloatingControlOverlay(
         profileBubble.addView(fallbackLabel)
         profileBubble.addView(logoView)
         profileBubble.addView(timerLabel)
+        profileBubble.addView(bubbleStopButton)
         loadSavedLogo()
 
         // The closed state is only the circular channel avatar. The elapsed timer
@@ -828,6 +848,7 @@ class FloatingControlOverlay(
         micVolumeLabel.text = "${(micVolume * 100).toInt()}%"
         musicVolumeLabel.text = "${(musicVolume * 100).toInt()}%"
         internalAudioVolumeLabel.text = "${(internalAudioVolume * 100).toInt()}%"
+        bubbleStopButton.visibility = if (streaming || connecting) View.VISIBLE else View.GONE
         stopLiveButton.alpha = if (stopLiveButton.isEnabled) 1f else 0.5f
     }
 
@@ -836,6 +857,7 @@ class FloatingControlOverlay(
     private var dragInitialX = 0
     private var dragInitialY = 0
     private var bubbleMoved = false
+    private var bubbleStopPressed = false
 
     private fun handleBubbleTouch(view: View, event: MotionEvent): Boolean {
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -846,6 +868,8 @@ class FloatingControlOverlay(
                 dragInitialX = params.x
                 dragInitialY = params.y
                 bubbleMoved = false
+                bubbleStopPressed = bubbleStopButton.visibility == View.VISIBLE &&
+                    event.x >= view.width - dp(21) && event.y <= dp(21)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -853,6 +877,7 @@ class FloatingControlOverlay(
                 val dy = (event.rawY - dragDownY).toInt()
                 if (!bubbleMoved && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
                     bubbleMoved = true
+                    bubbleStopPressed = false
                 }
                 if (bubbleMoved) {
                     params.x = dragInitialX + dx
@@ -862,7 +887,14 @@ class FloatingControlOverlay(
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                if (bubbleMoved) {
+                if (bubbleStopPressed && !bubbleMoved) {
+                    bubbleStopPressed = false
+                    val (_, _, streaming) = stateProvider()
+                    if (streaming || connectingProvider()) {
+                        onStopLive()
+                        refresh()
+                    }
+                } else if (bubbleMoved) {
                     dockBubbleToNearestEdge()
                 } else {
                     view.performClick()
@@ -875,9 +907,14 @@ class FloatingControlOverlay(
                         Page.SETTINGS -> showPage(Page.MAIN)
                     }
                 }
+                bubbleStopPressed = false
                 return true
             }
-            MotionEvent.ACTION_CANCEL -> return true
+            MotionEvent.ACTION_CANCEL -> {
+                bubbleStopPressed = false
+                bubbleMoved = false
+                return true
+            }
         }
         return true
     }
