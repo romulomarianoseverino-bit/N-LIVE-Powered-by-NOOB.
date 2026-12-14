@@ -149,7 +149,7 @@ fun LiveFloatingControls(
                         if (messages.isEmpty()) {
                             Text("As mensagens da live aparecerão aqui.", color = Color(0xFFB7BECC), fontSize = 10.sp, maxLines = 2)
                         } else {
-                            messages.takeLast(2).forEach { message ->
+                            messages.take(3).forEach { message ->
                                 Row(verticalAlignment = Alignment.Top) {
                                     Text(message.authorName + ": ", color = Color(0xFFFFB16B), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                     Text(message.text, color = Color.White, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
