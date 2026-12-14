@@ -91,7 +91,7 @@ class LiveHudOverlay(
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(12); title = "N LIVE status HUD"
     }
-    private val chatParams = overlayParams((context.resources.displayMetrics.widthPixels * 0.84f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(320)).coerceAtLeast(dp(220)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(180); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
@@ -129,6 +129,9 @@ class LiveHudOverlay(
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendCurrentMessage(); true } else false
         }
         chatTitle.setOnTouchListener { _, event -> handleDrag(event, chatParams, chatRoot) }
+        listOf(liveDot, liveText, viewerIcon, viewerText).forEach { dragHandle ->
+            dragHandle.setOnTouchListener { _, event -> handleDrag(event, hudParams, hudRoot) }
+        }
     }
 
     fun show() {
@@ -167,7 +170,7 @@ class LiveHudOverlay(
         viewerText.text = viewers?.toString() ?: "—"
         chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
-        val recent = messages.take(5).asReversed()
+        val recent = messages.take(3).asReversed()
         if (recent.isEmpty()) messagesBox.addView(emptyChatText)
         recent.forEach { message ->
             val line = TextView(appContext).apply {
