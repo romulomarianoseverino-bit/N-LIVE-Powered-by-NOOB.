@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - preparacao/correcoes-2026-11-29
+      - correcoes/bolha-chat-base-2026-12-14
   pull_request:
     branches:
       - main
