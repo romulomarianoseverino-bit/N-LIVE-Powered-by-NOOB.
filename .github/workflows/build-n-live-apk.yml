@@ -9,6 +9,7 @@ on:
       - '**.kts'
       - '**.xml'
       - 'gradle/**'
+      - 'settings.gradle.kts'
       - '.github/workflows/build-n-live-apk.yml'
   workflow_dispatch:
 
