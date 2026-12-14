@@ -125,8 +125,8 @@ class LiveHudOverlay(
         // The channel bubble is a separate draggable window centered by FloatingControlOverlay.
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
     }
-    // XRecorder-inspired compact footprint: keep chat narrow so it does not cover gameplay.
-    private val chatWidth = minOf((context.resources.displayMetrics.widthPixels * 0.54f).toInt(), dp(220)).coerceAtLeast(dp(176))
+    // Compact floating chat: readable message width without covering most of the screen.
+    private val chatWidth = minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(320)).coerceAtLeast(dp(220))
     private val chatParams = overlayParams(chatWidth, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(180); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
@@ -172,7 +172,7 @@ class LiveHudOverlay(
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             addView(messagesBox, android.view.ViewGroup.LayoutParams(-1, -2))
         }
-        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(72)))
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(96)))
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
@@ -286,7 +286,7 @@ class LiveHudOverlay(
             chatRoot.bringToFront()
         }
         messagesBox.removeAllViews()
-        val recent = messages.take(2).asReversed()
+        val recent = messages.take(3).asReversed()
         if (recent.isEmpty()) messagesBox.addView(emptyChatText)
         recent.forEach { message ->
             val line = TextView(appContext).apply {
