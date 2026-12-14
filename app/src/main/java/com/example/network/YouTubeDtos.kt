@@ -102,7 +102,89 @@ data class LiveChatMessageSnippet(
     val liveChatId: String? = null,
     val publishedAt: String? = null,
     val displayMessage: String? = null,
-    val textMessageDetails: TextMessageDetails? = null
+    val textMessageDetails: TextMessageDetails? = null,
+    val superChatDetails: SuperChatDetails? = null,
+    val superStickerDetails: SuperStickerDetails? = null,
+    val newSponsorDetails: NewSponsorDetails? = null,
+    val memberMilestoneChatDetails: MemberMilestoneChatDetails? = null,
+    val membershipGiftingDetails: MembershipGiftingDetails? = null,
+    val giftMembershipReceivedDetails: GiftMembershipReceivedDetails? = null,
+    val pollDetails: PollDetails? = null,
+    val messageDeletedDetails: MessageDeletedDetails? = null,
+    val userBannedDetails: UserBannedDetails? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SuperChatDetails(
+    val amountDisplayString: String? = null,
+    val userComment: String? = null,
+    val currency: String? = null,
+    val tier: Int? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SuperStickerDetails(
+    val amountDisplayString: String? = null,
+    val currency: String? = null,
+    val tier: Int? = null,
+    val superStickerMetadata: SuperStickerMetadata? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SuperStickerMetadata(
+    val altText: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class NewSponsorDetails(
+    val memberLevelName: String? = null,
+    val isUpgrade: Boolean? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MemberMilestoneChatDetails(
+    val memberLevelName: String? = null,
+    val memberMonth: Int? = null,
+    val userComment: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MembershipGiftingDetails(
+    val giftMembershipsCount: Int? = null,
+    val giftMembershipsLevelName: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GiftMembershipReceivedDetails(
+    val memberLevelName: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PollDetails(
+    val metadata: PollMetadata? = null,
+    val status: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PollMetadata(
+    val questionText: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MessageDeletedDetails(
+    val deletedMessageId: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UserBannedDetails(
+    val bannedUserDetails: BannedUserDetails? = null,
+    val banType: String? = null,
+    val banDurationSeconds: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BannedUserDetails(
+    val displayName: String? = null
 )
 
 @JsonClass(generateAdapter = true)
