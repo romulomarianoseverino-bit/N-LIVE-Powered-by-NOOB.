@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import com.example.data.local.ChatMessageEntity
 import kotlin.math.abs
 
@@ -65,7 +66,7 @@ class LiveHudOverlay(
         contentDescription = "Abrir ou fechar chat"
     }
     private val chatTitle = TextView(context).apply {
-        text = "CHAT AO VIVO  ·  MOVER"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+        text = "CHAT AO VIVO"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(0xFFD0D6DF.toInt()); setPadding(0, 0, 0, dp(7))
     }
     private val closeChat = TextView(context).apply {
@@ -73,6 +74,10 @@ class LiveHudOverlay(
         contentDescription = "Recolher chat"
     }
     private val messagesBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val messagesScroll = ScrollView(context).apply {
+        isFillViewport = false
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+    }
     private val emptyChatText = TextView(context).apply {
         text = "Aguardando mensagens do chat..."; textSize = 13f
         setTextColor(0xFFD9DEE7.toInt()); setPadding(0, dp(3), 0, dp(3))
@@ -89,10 +94,10 @@ class LiveHudOverlay(
         background = panelBackground(0xFF394352.toInt(), 0xFF657080.toInt(), 18)
     }
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(12); title = "N LIVE status HUD"
+        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
     }
     private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(320)).coerceAtLeast(dp(220)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(180); title = "N LIVE live chat"
+        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(92); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
@@ -115,7 +120,8 @@ class LiveHudOverlay(
             addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
             addView(closeChat, LinearLayout.LayoutParams(dp(30), dp(30)))
         })
-        chatRoot.addView(messagesBox, LinearLayout.LayoutParams(-1, -2))
+        messagesScroll.addView(messagesBox, ScrollView.LayoutParams(-1, -2))
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(104)))
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
@@ -179,7 +185,7 @@ class LiveHudOverlay(
                     append(": "); append(message.text)
                 }
                 textSize = 13f; setTextColor(0xFFF1F4F8.toInt())
-                maxLines = 3; setPadding(0, dp(2), 0, dp(2))
+                maxLines = 2; setPadding(0, dp(2), 0, dp(2))
             }
             messagesBox.addView(line, LinearLayout.LayoutParams(-1, -2))
         }
@@ -254,6 +260,16 @@ class LiveHudOverlay(
                 val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
                 params.x = params.x.coerceIn(0, maxX)
                 params.y = params.y.coerceIn(0, maxY)
+                if (event.actionMasked == MotionEvent.ACTION_UP && dragging) {
+                    val distances = listOf(params.x, maxX - params.x, params.y, maxY - params.y)
+                    when (distances.indices.minByOrNull { distances[it] } ?: 0) {
+                        0 -> params.x = 0
+                        1 -> params.x = maxX
+                        2 -> params.y = 0
+                        else -> params.y = maxY
+                    }
+                }
+                dragging = false
                 runCatching { windowManager.updateViewLayout(view, params) }
                 return true
             }
