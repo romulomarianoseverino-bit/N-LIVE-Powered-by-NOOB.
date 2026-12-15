@@ -85,6 +85,8 @@ class StudioRepository(
 
     private val _liveConcurrentViewers = MutableStateFlow<Int?>(null)
     val liveConcurrentViewers: StateFlow<Int?> = _liveConcurrentViewers.asStateFlow()
+    @Volatile
+    var overlayChatPollingActive: Boolean = false
     private val _liveLikeCount = MutableStateFlow<Int?>(null)
     val liveLikeCount: StateFlow<Int?> = _liveLikeCount.asStateFlow()
 
