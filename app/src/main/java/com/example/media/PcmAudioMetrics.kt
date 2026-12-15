@@ -31,15 +31,32 @@ internal object PcmAudioMetrics {
         if (microphone.size != internalAudio.size ||
             destination.size != microphone.size || microphone.size % 2 != 0
         ) return false
-        val micGain = microphoneGain.coerceAtLeast(0f)
-        val deviceGain = internalGain.coerceAtLeast(0f)
+        val micGain = microphoneGain.coerceIn(0f, 1.2f)
+        val deviceGain = internalGain.coerceIn(0f, 1f)
+
+        // Measure the combined frame before converting back to 16-bit PCM. The old
+        // saturated sum clipped voice + music first, leaving the downstream limiter
+        // unable to recover the lost peaks. Reserve headroom for AAC encoding.
+        var peak = 0f
         var i = 0
         while (i + 1 < microphone.size) {
-            val mic = (readSample(microphone, i) * micGain).toInt()
-            val device = (readSample(internalAudio, i) * deviceGain).toInt()
-            val mixed = (mic + device).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            destination[i] = mixed.toByte()
-            destination[i + 1] = (mixed shr 8).toByte()
+            val mixed = readSample(microphone, i) * micGain +
+                readSample(internalAudio, i) * deviceGain
+            peak = maxOf(peak, kotlin.math.abs(mixed))
+            i += 2
+        }
+        val ceiling = 32768f * 0.88f
+        val frameGain = if (peak > ceiling) ceiling / peak else 1f
+
+        i = 0
+        while (i + 1 < microphone.size) {
+            val mixed = readSample(microphone, i) * micGain +
+                readSample(internalAudio, i) * deviceGain
+            val safeSample = (mixed * frameGain)
+                .toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            destination[i] = safeSample.toByte()
+            destination[i + 1] = (safeSample shr 8).toByte()
             i += 2
         }
         return true
