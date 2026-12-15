@@ -33,14 +33,16 @@ class LiveHudOverlay(
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val hudRoot = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
-        setPadding(dp(12), dp(7), dp(12), dp(7))
-        background = panelBackground(0xE8171B22.toInt(), 0xFF59616D.toInt(), 22)
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(2), dp(2), dp(2), dp(2))
+        // Reference layout: transparent status row, not a large dark capsule.
+        background = null
     }
     private val chatRoot = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(12), dp(10), dp(12), dp(10))
-        background = panelBackground(0xF2181D27.toInt(), 0xFF535B68.toInt(), 16)
+        setPadding(dp(3), dp(3), dp(3), dp(3))
+        // Messages float independently from the status row and stay compact.
+        background = null
     }
     private val liveDot = TextView(context).apply {
         text = "●"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
@@ -59,15 +61,15 @@ class LiveHudOverlay(
         text = "—"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
     }
     private val chatToggle = TextView(context).apply {
-        text = "CHAT"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+        text = "▤"; textSize = 17f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(0xFFE5E9EF.toInt()); gravity = Gravity.CENTER
-        setPadding(dp(9), dp(6), dp(9), dp(6))
-        background = panelBackground(0xFF303743.toInt(), 0xFF59616D.toInt(), 18)
+        setPadding(dp(7), dp(2), dp(7), dp(2))
+        background = null
         contentDescription = "Abrir ou fechar chat"
     }
     private val chatTitle = TextView(context).apply {
-        text = "CHAT AO VIVO"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(0xFFD0D6DF.toInt()); setPadding(0, 0, 0, dp(7))
+        text = "CHAT"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(0xFFD0D6DF.toInt()); setPadding(0, 0, 0, dp(3))
     }
     private val closeChat = TextView(context).apply {
         text = "⌄"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
@@ -96,8 +98,8 @@ class LiveHudOverlay(
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
     }
-    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(320)).coerceAtLeast(dp(220)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(92); title = "N LIVE live chat"
+    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.66f).toInt(), dp(280)).coerceAtLeast(dp(190)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(76); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
@@ -121,7 +123,7 @@ class LiveHudOverlay(
             addView(closeChat, LinearLayout.LayoutParams(dp(30), dp(30)))
         })
         messagesScroll.addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
-        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(104)))
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(78)))
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
@@ -176,7 +178,7 @@ class LiveHudOverlay(
         viewerText.text = viewers?.toString() ?: "—"
         chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
-        val recent = messages.take(3).asReversed()
+        val recent = messages.take(2).asReversed()
         if (recent.isEmpty()) messagesBox.addView(emptyChatText)
         recent.forEach { message ->
             val line = TextView(appContext).apply {
@@ -184,8 +186,10 @@ class LiveHudOverlay(
                     append(message.authorName, android.text.style.StyleSpan(Typeface.BOLD), 0)
                     append(": "); append(message.text)
                 }
-                textSize = 13f; setTextColor(0xFFF1F4F8.toInt())
-                maxLines = 2; setPadding(0, dp(2), 0, dp(2))
+                textSize = 12f; setTextColor(0xFFF1F4F8.toInt())
+                maxLines = 2; setPadding(dp(6), dp(4), dp(6), dp(4))
+                background = panelBackground(0xB8171B22.toInt(), 0x4459616D, 9)
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) }
             }
             messagesBox.addView(line, LinearLayout.LayoutParams(-1, -2))
         }
