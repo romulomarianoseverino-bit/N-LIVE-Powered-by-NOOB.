@@ -840,8 +840,14 @@ class FloatingControlOverlay(
                 dragInitialX = params.x
                 dragInitialY = params.y
                 bubbleMoved = false
+                // Only the visible stop control may end the active session.
+                // The previous broad 20dp corner zone could interpret an ordinary
+                // bubble tap as a stop command on dense/tight screens.
                 bubbleStopTap = bubbleStopButton.visibility == View.VISIBLE &&
-                    event.x >= view.width - dp(20) && event.y <= dp(20)
+                    event.x >= bubbleStopButton.left &&
+                    event.x <= bubbleStopButton.right &&
+                    event.y >= bubbleStopButton.top &&
+                    event.y <= bubbleStopButton.bottom
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
