@@ -192,7 +192,9 @@ class FloatingControlOverlay(
             shape = GradientDrawable.OVAL
             setColor(0xFFFF4351.toInt())
         }
-        contentDescription = "Encerrar transmissão"
+        contentDescription = "Encerrar transmissão ou gravação"
+        isClickable = false
+        isFocusable = false
         visibility = View.GONE
         layoutParams = FrameLayout.LayoutParams(dp(17), dp(17), Gravity.TOP or Gravity.END).apply {
             topMargin = dp(1)
@@ -288,6 +290,8 @@ class FloatingControlOverlay(
     private var page = Page.CLOSED
     private var attached = false
     private var dockedToRight = false
+    private enum class DockEdge { LEFT, RIGHT, TOP, BOTTOM }
+    private var dockEdge = DockEdge.LEFT
     private var liveStartedAtElapsed: Long? = null
     private var recordingStartedAtElapsed: Long? = null
 
@@ -455,10 +459,12 @@ class FloatingControlOverlay(
         // Attach drag handling to the actual bubble: child touch events do not
         // reliably bubble to the toolbar container. A tap toggles the panel;
         // a drag moves the overlay and docks it to the nearest horizontal edge.
+        profileBubble.setOnClickListener {
+            showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED)
+        }
         profileBubble.setOnTouchListener { view, event ->
             handleBubbleTouch(view, event)
         }
-        toolbar.setOnClickListener { showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED) }
         quickPauseButton.setOnClickListener {
             val (recording, paused, streaming) = stateProvider()
             when {
@@ -471,7 +477,7 @@ class FloatingControlOverlay(
         quickToolsButton.setOnClickListener {
             showPage(Page.SETTINGS)
         }
-        quickStopButton.setOnClickListener { onStopLive() }
+        quickStopButton.setOnClickListener { stopCurrentSession() }
         quickBrushButton.setOnClickListener { showPage(Page.CLOSED) }
         quickSettingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
@@ -605,11 +611,29 @@ class FloatingControlOverlay(
                     line.addView(button, LinearLayout.LayoutParams(actionSize, actionSize))
                     toolbar.addView(line)
                 }
-                addEdgeAction(quickPauseButton, dockedToRight)
-                addEdgeAction(quickToolsButton, !dockedToRight)
-                addEdgeAction(profileBubble, dockedToRight)
-                addEdgeAction(quickBrushButton, !dockedToRight)
-                addEdgeAction(quickSettingsButton, dockedToRight)
+                if (dockEdge == DockEdge.TOP || dockEdge == DockEdge.BOTTOM) {
+                    toolbar.orientation = LinearLayout.HORIZONTAL
+                    toolbar.gravity = if (dockedToRight) Gravity.END or Gravity.CENTER_VERTICAL
+                        else Gravity.START or Gravity.CENTER_VERTICAL
+                    fun addHorizontalAction(button: View) {
+                        toolbar.addView(button, LinearLayout.LayoutParams(actionSize, actionSize).apply {
+                            marginStart = dp(3)
+                            marginEnd = dp(3)
+                        })
+                    }
+                    addHorizontalAction(quickPauseButton)
+                    addHorizontalAction(quickToolsButton)
+                    addHorizontalAction(profileBubble)
+                    addHorizontalAction(quickStopButton)
+                    addHorizontalAction(quickSettingsButton)
+                } else {
+                    toolbar.orientation = LinearLayout.VERTICAL
+                    addEdgeAction(quickPauseButton, dockedToRight)
+                    addEdgeAction(quickToolsButton, !dockedToRight)
+                    addEdgeAction(profileBubble, dockedToRight)
+                    addEdgeAction(quickStopButton, !dockedToRight)
+                    addEdgeAction(quickSettingsButton, dockedToRight)
+                }
             } else {
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
@@ -784,7 +808,16 @@ class FloatingControlOverlay(
         diagnosticsStatus.text = diagnosticsSummaryProvider()
         liveDot.text = if (streaming) "●" else if (connecting) "◌" else "○"
         liveLabel.text = if (streaming) "AO VIVO" else if (connecting) "CONECTANDO" else "N LIVE"
-        bubbleStopButton.visibility = if (streaming || connecting) View.VISIBLE else View.GONE
+        val hasActiveCapture = streaming || connecting || recording || screenArmed
+        bubbleStopButton.visibility = if (hasActiveCapture) View.VISIBLE else View.GONE
+        bubbleStopButton.contentDescription = when {
+            streaming || connecting -> "Encerrar transmissão"
+            recording || screenArmed -> "Encerrar gravação"
+            else -> "Nenhuma captura ativa"
+        }
+        quickStopButton.isEnabled = hasActiveCapture
+        quickStopButton.alpha = if (hasActiveCapture) 1f else 0.45f
+        quickStopButton.contentDescription = bubbleStopButton.contentDescription
         liveDot.setTextColor(
             if (streaming) 0xFFFF4351.toInt()
             else if (connecting) 0xFFFFA726.toInt()
@@ -836,12 +869,11 @@ class FloatingControlOverlay(
                 if (bubbleMoved) {
                     dockBubbleToNearestEdge()
                 } else if (bubbleStopTap) {
-                    onStopLive()
-                    refresh()
+                    stopCurrentSession()
                 } else {
                     view.performClick()
-                    showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED)
                 }
+                bubbleMoved = false
                 bubbleStopTap = false
                 return true
             }
@@ -861,33 +893,43 @@ class FloatingControlOverlay(
         val maxY = (metrics.heightPixels - bubbleSize).coerceAtLeast(0)
         val x = params.x.coerceIn(0, maxX)
         val y = params.y.coerceIn(0, maxY)
-
-        // Snap to the nearest of the four screen edges, preserving the position
-        // along that edge.
         val distances = listOf(x, maxX - x, y, maxY - y)
         when (distances.indices.minByOrNull { distances[it] } ?: 0) {
             0 -> {
+                dockEdge = DockEdge.LEFT
                 params.x = 0
                 params.y = y
                 dockedToRight = false
             }
             1 -> {
+                dockEdge = DockEdge.RIGHT
                 params.x = maxX
                 params.y = y
                 dockedToRight = true
             }
             2 -> {
+                dockEdge = DockEdge.TOP
                 params.x = x
                 params.y = 0
                 dockedToRight = x + bubbleSize / 2 >= metrics.widthPixels / 2
             }
             else -> {
+                dockEdge = DockEdge.BOTTOM
                 params.x = x
                 params.y = maxY
                 dockedToRight = x + bubbleSize / 2 >= metrics.widthPixels / 2
             }
         }
         keepWindowOnScreen()
+    }
+
+    private fun stopCurrentSession() {
+        val (recording, _, streaming) = stateProvider()
+        when {
+            streaming || connectingProvider() -> onStopLive()
+            recording || screenRecordingArmedProvider() -> onStopRecording()
+        }
+        refresh()
     }
 
     private fun installDrag() {
