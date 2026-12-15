@@ -120,7 +120,7 @@ class LiveHudOverlay(
             addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
             addView(closeChat, LinearLayout.LayoutParams(dp(30), dp(30)))
         })
-        messagesScroll.addView(messagesBox, ScrollView.LayoutParams(-1, -2))
+        messagesScroll.addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
         chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(104)))
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
