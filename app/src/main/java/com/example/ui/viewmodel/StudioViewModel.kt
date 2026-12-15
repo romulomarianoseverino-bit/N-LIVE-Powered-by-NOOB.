@@ -804,13 +804,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun startYouTubeChatPolling(session: BroadcastSessionEntity) {
+        if (repo.overlayChatPollingActive) {
+            chatPollingJob?.cancel()
+            chatPollingJob = null
+            return
+        }
         chatPollingJob?.cancel()
         chatPollingJob = viewModelScope.launch {
             var pollingSession = session
             var nextToken: String? = null
             var nextViewerRefreshAtMs = 0L
             var nextChatIdRefreshAtMs = 0L
-            while (isActive) {
+            while (isActive && !repo.overlayChatPollingActive) {
                 val now = System.currentTimeMillis()
 
                 // Some YouTube bind responses omit liveChatId. Re-read the broadcast
