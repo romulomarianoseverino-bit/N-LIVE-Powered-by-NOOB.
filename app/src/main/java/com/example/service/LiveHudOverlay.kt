@@ -40,8 +40,8 @@ class LiveHudOverlay(
     }
     private val chatRoot = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(3), dp(3), dp(3), dp(3))
-        // Messages float independently from the status row and stay compact.
+        setPadding(0, 0, 0, 0)
+        // Incoming chat lines float directly beneath the live status/count row.
         background = null
     }
     private val liveDot = TextView(context).apply {
@@ -53,9 +53,9 @@ class LiveHudOverlay(
         setTextColor(0xFFE7EAF0.toInt()); setPadding(dp(3), 0, dp(8), 0)
     }
     private val viewerIcon = ImageView(context).apply {
-        setImageResource(android.R.drawable.ic_menu_myplaces); setColorFilter(0xFFB9C0CA.toInt())
-        contentDescription = "Espectadores simultâneos"
-        layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(8); marginEnd = dp(4) }
+        setImageResource(android.R.drawable.ic_menu_myplaces); setColorFilter(Color.WHITE)
+        contentDescription = "Pessoas assistindo simultaneamente"
+        layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(8); marginEnd = dp(3) }
     }
     private val viewerText = TextView(context).apply {
         text = "—"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
@@ -98,7 +98,7 @@ class LiveHudOverlay(
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
     }
-    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.58f).toInt(), dp(250)).coerceAtLeast(dp(170)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(300)).coerceAtLeast(dp(190)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(44); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
@@ -117,18 +117,8 @@ class LiveHudOverlay(
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
         hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
-        chatRoot.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(closeChat, LinearLayout.LayoutParams(dp(24), dp(24)))
-        })
         messagesScroll.addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
-        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(58)))
-        chatRoot.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(sendButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(64)))
         chatToggle.setOnClickListener { setChatVisible(!chatVisible) }
         closeChat.setOnClickListener { setChatVisible(false) }
         sendButton.setOnClickListener { sendCurrentMessage() }
@@ -178,8 +168,7 @@ class LiveHudOverlay(
         viewerText.text = viewers?.toString() ?: "—"
         chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
-        val recent = messages.take(2).asReversed()
-        if (recent.isEmpty()) messagesBox.addView(emptyChatText)
+        val recent = messages.take(3).asReversed()
         recent.forEach { message ->
             val line = TextView(appContext).apply {
                 text = android.text.SpannableStringBuilder().apply {
