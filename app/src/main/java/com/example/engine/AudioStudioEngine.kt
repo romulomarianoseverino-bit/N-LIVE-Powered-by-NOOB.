@@ -135,9 +135,11 @@ class AudioStudioEngine(private val context: Context) {
     /** The RTMP mixer owns the microphone during a screen-capture session. */
     fun setLiveCaptureActive(active: Boolean) {
         liveCaptureActive = active
+        lastLiveSpeechTimeMs = 0L
+        liveVoiceActive = false
         if (active) {
+            // The stream's single microphone capture feeds VAD; never open a second recorder.
             stopMicMonitoring()
-            liveVoiceActive = false
         }
     }
 
@@ -341,15 +343,19 @@ class AudioStudioEngine(private val context: Context) {
                 val cur = _state.value
                 val targetMusic = cur.musicTargetGain
                 val ttsSpeechActive = externalSpeechActive
-                val shouldDuck = when (cur.mode) {
-                    AudioControlMode.AUTOMATIC -> cur.isSpeechDetected || liveVoiceActive || ttsSpeechActive
-                    AudioControlMode.ASSISTED -> ((cur.isSpeechDetected || liveVoiceActive) && assistedDuckApproved) || ttsSpeechActive
+                // During an actual live capture, the microphone VAD has priority in every
+                // control mode: speaking mutes the backing track, then the release envelope
+                // brings it back smoothly. TTS speech is also allowed to duck in manual mode.
+                val liveMicSpeech = liveCaptureActive && liveVoiceActive
+                val shouldDuck = liveMicSpeech || ttsSpeechActive || when (cur.mode) {
+                    AudioControlMode.AUTOMATIC -> cur.isSpeechDetected
+                    AudioControlMode.ASSISTED -> cur.isSpeechDetected && assistedDuckApproved
                     AudioControlMode.MANUAL -> false
                 }
-                val desiredGain = if (shouldDuck) {
-                    targetMusic * cur.duckingFloor
-                } else {
-                    targetMusic
+                val desiredGain = when {
+                    liveMicSpeech -> 0f
+                    shouldDuck -> targetMusic * cur.duckingFloor
+                    else -> targetMusic
                 }
                 // Smooth attack (0.22 step) and smooth release (0.08 step) to avoid abrupt jumps or spikes
                 val alpha = if (desiredGain < smoothedMusicGain) 0.22f else 0.08f
