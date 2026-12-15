@@ -308,11 +308,8 @@ class FloatingControlOverlay(
         profileBubble.addView(fallbackLabel)
         profileBubble.addView(logoView)
         profileBubble.addView(timerLabel)
-        profileBubble.addView(bubbleStopButton)
-        bubbleStopButton.setOnClickListener {
-            com.example.diagnostics.StartupFailureRecorder.stage("explicit_bubble_stop_button_tapped")
-            stopCurrentSession()
-        }
+        // The compact bubble is navigation/drag only. Stopping is available
+        // exclusively as a separate action in the expanded controls panel.
 
         // The closed state is only the circular channel avatar. The elapsed timer
         // is rendered inside that circle; no label or timer sits beside it.
@@ -808,15 +805,15 @@ class FloatingControlOverlay(
         liveDot.text = if (streaming) "●" else if (connecting) "◌" else "○"
         liveLabel.text = if (streaming) "AO VIVO" else if (connecting) "CONECTANDO" else "N LIVE"
         val hasActiveCapture = streaming || connecting || recording || screenArmed
-        bubbleStopButton.visibility = if (hasActiveCapture) View.VISIBLE else View.GONE
-        bubbleStopButton.contentDescription = when {
+        // Keep stop separate from the bubble to prevent accidental session ending.
+        bubbleStopButton.visibility = View.GONE
+        quickStopButton.isEnabled = hasActiveCapture
+        quickStopButton.alpha = if (hasActiveCapture) 1f else 0.45f
+        quickStopButton.contentDescription = when {
             streaming || connecting -> "Encerrar transmissão"
             recording || screenArmed -> "Encerrar gravação"
             else -> "Nenhuma captura ativa"
         }
-        quickStopButton.isEnabled = hasActiveCapture
-        quickStopButton.alpha = if (hasActiveCapture) 1f else 0.45f
-        quickStopButton.contentDescription = bubbleStopButton.contentDescription
         liveDot.setTextColor(
             if (streaming) 0xFFFF4351.toInt()
             else if (connecting) 0xFFFFA726.toInt()
