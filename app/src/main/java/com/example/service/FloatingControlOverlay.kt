@@ -267,7 +267,6 @@ class FloatingControlOverlay(
     private val diagnosticsShareButton = panelActionButton()
     private val autoRepairButton = panelActionButton()
     private val quickPauseButton = quickCircleButton("●", "Iniciar ou pausar gravação")
-    private val quickToolsButton = quickCircleButton("⚒", "Abrir ferramentas")
     private val quickStopButton = quickCircleButton("■", "Encerrar transmissão").apply {
         setTextColor(0xFFFF4351.toInt())
     }
@@ -474,9 +473,6 @@ class FloatingControlOverlay(
             }
             refresh()
         }
-        quickToolsButton.setOnClickListener {
-            showPage(Page.SETTINGS)
-        }
         quickStopButton.setOnClickListener { stopCurrentSession() }
         quickBrushButton.setOnClickListener { showPage(Page.CLOSED) }
         quickSettingsButton.setOnClickListener { showPage(Page.SETTINGS) }
@@ -590,7 +586,6 @@ class FloatingControlOverlay(
             listOf(
                 profileBubble,
                 quickPauseButton,
-                quickToolsButton,
                 quickStopButton,
                 quickBrushButton,
                 quickSettingsButton
@@ -632,14 +627,12 @@ class FloatingControlOverlay(
                         })
                     }
                     addHorizontalAction(quickPauseButton)
-                    addHorizontalAction(quickToolsButton)
                     addHorizontalAction(profileBubble)
                     addHorizontalAction(quickStopButton)
                     addHorizontalAction(quickSettingsButton)
                 } else {
                     toolbar.orientation = LinearLayout.VERTICAL
                     addEdgeAction(quickPauseButton, dockedToRight)
-                    addEdgeAction(quickToolsButton, !dockedToRight)
                     addEdgeAction(profileBubble, dockedToRight)
                     addEdgeAction(quickStopButton, !dockedToRight)
                     addEdgeAction(quickSettingsButton, dockedToRight)
