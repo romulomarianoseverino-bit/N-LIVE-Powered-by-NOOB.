@@ -19,6 +19,7 @@ import com.example.diagnostics.StartupFailureRecorder
 import com.example.MainActivity
 import com.example.media.LiveStreamEngine
 import com.example.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 class LiveStreamForegroundService : Service() {
 
@@ -133,6 +135,7 @@ class LiveStreamForegroundService : Service() {
     private var liveHudOverlay: LiveHudOverlay? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var hudUpdatesJob: Job? = null
+    private var liveChatPollingJob: Job? = null
     private var screenRecordingStartJob: Job? = null
     private val diagnostics: LiveDiagnosticsMonitor by lazy {
         LiveDiagnosticsMonitor(this, (application as LivePulseApplication).liveStreamEngine)
@@ -331,6 +334,7 @@ class LiveStreamForegroundService : Service() {
             runCatching { liveHudOverlay?.show() }
                 .onFailure { Log.w(TAG, "Unable to attach read-only live HUD", it); liveHudOverlay = null }
         }
+        startOverlayYouTubePolling(app)
         if (hudUpdatesJob?.isActive == true) return
         hudUpdatesJob = serviceScope.launch {
             combine(
@@ -349,6 +353,89 @@ class LiveStreamForegroundService : Service() {
                 Triple(if (liveSession != null) viewers else null, recentMessages, liveSession != null)
             }.collect { (viewers, messages, isLive) ->
                 liveHudOverlay?.update(viewers, messages, isLive)
+            }
+        }
+    }
+
+    /**
+     * Keeps the real YouTube chat and concurrent-viewer count alive while the
+     * overlay service is running, even when MainActivity/ViewModel is in background.
+     * The repository flag prevents the StudioViewModel from polling the same chat twice.
+     */
+    private fun startOverlayYouTubePolling(app: LivePulseApplication) {
+        if (liveChatPollingJob?.isActive == true) return
+        app.repository.overlayChatPollingActive = true
+        liveChatPollingJob = serviceScope.launch {
+            var pollingSession: com.example.data.local.BroadcastSessionEntity? = null
+            var nextPageToken: String? = null
+            var nextViewerRefreshAtMs = 0L
+            var nextChatIdRefreshAtMs = 0L
+
+            while (isActive) {
+                try {
+                    val liveSession = app.repository.sessionsFlow.first()
+                        .firstOrNull { it.lifecycleState == "LIVE" }
+
+                    if (liveSession == null) {
+                        pollingSession = null
+                        nextPageToken = null
+                        delay(3_000L)
+                        continue
+                    }
+
+                    if (pollingSession?.id != liveSession.id) {
+                        pollingSession = liveSession
+                        nextPageToken = null
+                        nextViewerRefreshAtMs = 0L
+                        nextChatIdRefreshAtMs = 0L
+                    }
+
+                    var current = pollingSession ?: liveSession
+                    val now = System.currentTimeMillis()
+
+                    if (current.activeLiveChatId.isNullOrBlank() && now >= nextChatIdRefreshAtMs) {
+                        current = try {
+                            app.repository.refreshActiveLiveChatId(current)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            Log.w(TAG, "Não foi possível recuperar o ID do chat ao vivo; nova tentativa será feita.", error)
+                            current
+                        }
+                        pollingSession = current
+                        nextChatIdRefreshAtMs = now + 20_000L
+                    }
+
+                    val chatResult = try {
+                        if (!current.activeLiveChatId.isNullOrBlank()) {
+                            app.repository.pollYouTubeLiveChat(current, nextPageToken)
+                        } else null
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Falha temporária ao atualizar o chat da transmissão.", error)
+                        null
+                    }
+
+                    if (chatResult != null) nextPageToken = chatResult.first
+
+                    if (now >= nextViewerRefreshAtMs) {
+                        runCatching {
+                            app.repository.fetchLiveConcurrentViewers(current)
+                        }.onFailure {
+                            Log.w(TAG, "Não foi possível atualizar o contador de espectadores simultâneos.", it)
+                        }
+                        nextViewerRefreshAtMs = now + 30_000L
+                    }
+
+                    val waitMs = (chatResult?.second ?: 6_000L).coerceIn(3_000L, 30_000L)
+                    delay(waitMs)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Rotina de atualização do chat/contador será retomada.", error)
+                    delay(6_000L)
+                }
             }
         }
     }
@@ -388,6 +475,9 @@ class LiveStreamForegroundService : Service() {
     private fun hideFloatingControls() {
         hudUpdatesJob?.cancel()
         hudUpdatesJob = null
+        liveChatPollingJob?.cancel()
+        liveChatPollingJob = null
+        (application as? LivePulseApplication)?.repository?.overlayChatPollingActive = false
         liveHudOverlay?.hide()
         liveHudOverlay = null
         floatingControls?.hide()
