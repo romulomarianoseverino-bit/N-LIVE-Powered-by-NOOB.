@@ -145,7 +145,7 @@ class LiveHudOverlay(
         chatRoot.addView(chatTitle)
         chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(96)))
         chatRoot.visibility = View.GONE
-        chatToggle.setOnClickListener { setChatVisible(!chatVisible) }
+        chatToggle.setOnTouchListener { view, event -> handleChatButtonTouch(view, event) }
         closeChat.setOnClickListener { setChatVisible(false) }
         sendButton.setOnClickListener { sendCurrentMessage() }
         composer.setOnClickListener { setComposerFocus(true) }
@@ -259,6 +259,85 @@ class LiveHudOverlay(
 
     private fun hideKeyboard() {
         runCatching { (appContext.getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(composer.windowToken, 0) }
+    }
+
+    // O botão do chat pode ser arrastado como a bolinha, sem confundir arraste com toque.
+    private var chatButtonDragging = false
+    private var chatButtonDownX = 0f
+    private var chatButtonDownY = 0f
+    private var chatButtonStartX = 0
+    private var chatButtonStartY = 0
+
+    private fun handleChatButtonTouch(view: View, event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                chatButtonDragging = false
+                chatButtonDownX = event.rawX
+                chatButtonDownY = event.rawY
+                chatButtonStartX = chatButtonParams.x
+                chatButtonStartY = chatButtonParams.y
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (event.rawX - chatButtonDownX).toInt()
+                val dy = (event.rawY - chatButtonDownY).toInt()
+                if (!chatButtonDragging && (abs(dx) > dp(5) || abs(dy) > dp(5))) {
+                    chatButtonDragging = true
+                }
+                if (chatButtonDragging) {
+                    val metrics = appContext.resources.displayMetrics
+                    val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
+                    val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
+                    chatButtonParams.x = (chatButtonStartX + dx).coerceIn(0, maxX)
+                    chatButtonParams.y = (chatButtonStartY - dy).coerceIn(0, maxY)
+                    syncChatPanelPosition()
+                    runCatching { windowManager.updateViewLayout(view, chatButtonParams) }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (chatButtonDragging) {
+                    val metrics = appContext.resources.displayMetrics
+                    val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
+                    val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
+                    chatButtonParams.x = chatButtonParams.x.coerceIn(0, maxX)
+                    chatButtonParams.y = chatButtonParams.y.coerceIn(0, maxY)
+                    val distances = listOf(
+                        chatButtonParams.x,
+                        maxX - chatButtonParams.x,
+                        chatButtonParams.y,
+                        maxY - chatButtonParams.y
+                    )
+                    when (distances.indices.minByOrNull { distances[it] } ?: 0) {
+                        0 -> chatButtonParams.x = 0
+                        1 -> chatButtonParams.x = maxX
+                        2 -> chatButtonParams.y = maxY
+                        else -> chatButtonParams.y = 0
+                    }
+                    syncChatPanelPosition()
+                    runCatching { windowManager.updateViewLayout(view, chatButtonParams) }
+                    chatButtonDragging = false
+                } else {
+                    view.performClick()
+                    setChatVisible(!chatVisible)
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                chatButtonDragging = false
+                return true
+            }
+        }
+        return true
+    }
+
+    private fun syncChatPanelPosition() {
+        // WindowManager usa deslocamento a partir da borda inferior neste overlay.
+        chatParams.x = chatButtonParams.x
+        chatParams.y = chatButtonParams.y + dp(58)
+        if (chatRoot.parent != null) {
+            runCatching { windowManager.updateViewLayout(chatRoot, chatParams) }
+        }
     }
 
     private fun handleDrag(event: MotionEvent, params: WindowManager.LayoutParams, view: View): Boolean {
