@@ -65,8 +65,13 @@ class LiveHudOverlay(
             canvas.drawRoundRect(RectF(2f * d, 13f * d, 16f * d, 23f * d), 5f * d, 5f * d, iconPaint)
             canvas.drawRoundRect(RectF(13f * d, 15f * d, 25f * d, 23f * d), 5f * d, 5f * d, iconPaint)
         }
-        contentDescription = "Pessoas assistindo simultaneamente"
-        layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(8); marginEnd = dp(3) }
+        init {
+            contentDescription = "Pessoas assistindo simultaneamente"
+            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                marginStart = dp(8)
+                marginEnd = dp(3)
+            }
+        }
     }
     private val viewerText = TextView(context).apply {
         text = "—"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
