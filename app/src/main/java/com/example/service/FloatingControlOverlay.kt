@@ -584,7 +584,17 @@ class FloatingControlOverlay(
             // Detach the bubble from its previous row before rebuilding the toolbar.
             // Otherwise switching panels can throw "child already has a parent"
             // and leave the floating bubble invisible.
-            (profileBubble.parent as? ViewGroup)?.removeView(profileBubble)
+            // Detach every reused action before rebuilding. The action buttons
+            // live inside per-button rows; removing only the toolbar leaves those
+            // buttons parented to the old rows and the second open tap fails.
+            listOf(
+                profileBubble,
+                quickPauseButton,
+                quickToolsButton,
+                quickStopButton,
+                quickBrushButton,
+                quickSettingsButton
+            ).forEach { action -> (action.parent as? ViewGroup)?.removeView(action) }
             toolbar.removeAllViews()
             expandedTopRow.removeAllViews()
             expandedBottomRow.removeAllViews()
