@@ -44,8 +44,9 @@ class LiveHudOverlay(
     private val chatRoot = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, 0, 0, 0)
-        // Incoming chat lines float directly beneath the live status/count row.
-        background = null
+        // Chat opens as a separate compact panel above its bottom-left button.
+        background = panelBackground(0xE51B2029.toInt(), 0xFF596273.toInt(), 12)
+        setPadding(dp(9), dp(7), dp(9), dp(7))
     }
     private val liveDot = TextView(context).apply {
         text = "●"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
@@ -80,8 +81,13 @@ class LiveHudOverlay(
         text = "💬"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(0xFFE5E9EF.toInt()); gravity = Gravity.CENTER
         setPadding(dp(7), dp(2), dp(7), dp(2))
-        background = null
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xE52A303B.toInt())
+            setStroke(dp(1), 0xFFFF861F.toInt())
+        }
         contentDescription = "Abrir ou fechar chat"
+        layoutParams = FrameLayout.LayoutParams(dp(48), dp(48))
     }
     private val chatTitle = TextView(context).apply {
         text = "CHAT"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
@@ -114,12 +120,15 @@ class LiveHudOverlay(
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
     }
+    private val chatButtonParams = overlayParams(dp(48), dp(48)).apply {
+        gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(96); title = "N LIVE chat button"
+    }
     private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(300)).coerceAtLeast(dp(190)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(44); title = "N LIVE live chat"
+        gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(154); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
-    private var chatVisible = true
+    private var chatVisible = false
     private var live = false
     private var dragging = false
     private var downRawX = 0f
@@ -133,7 +142,9 @@ class LiveHudOverlay(
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
         messagesScroll.addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
-        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(64)))
+        chatRoot.addView(chatTitle)
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(96)))
+        chatRoot.visibility = View.GONE
         chatToggle.setOnClickListener { setChatVisible(!chatVisible) }
         closeChat.setOnClickListener { setChatVisible(false) }
         sendButton.setOnClickListener { sendCurrentMessage() }
@@ -150,8 +161,9 @@ class LiveHudOverlay(
     fun show() {
         try {
             if (hudRoot.parent == null) windowManager.addView(hudRoot, hudParams)
+            if (chatToggle.parent == null) windowManager.addView(chatToggle, chatButtonParams)
             if (chatRoot.parent == null) windowManager.addView(chatRoot, chatParams)
-            attached = hudRoot.isAttachedToWindow && chatRoot.isAttachedToWindow
+            attached = hudRoot.isAttachedToWindow && chatToggle.isAttachedToWindow && chatRoot.isAttachedToWindow
         } catch (error: RuntimeException) {
             com.example.diagnostics.StartupFailureRecorder.recordException(
                 "LIVE_HUD_ATTACH_FAILED",
@@ -159,6 +171,7 @@ class LiveHudOverlay(
                 error
             )
             runCatching { if (chatRoot.parent != null) windowManager.removeViewImmediate(chatRoot) }
+            runCatching { if (chatToggle.parent != null) windowManager.removeViewImmediate(chatToggle) }
             runCatching { if (hudRoot.parent != null) windowManager.removeViewImmediate(hudRoot) }
             attached = false
             throw error
@@ -181,6 +194,7 @@ class LiveHudOverlay(
         live = isLive
         hudRoot.visibility = if (isLive) View.VISIBLE else View.GONE
         viewerText.text = viewers?.toString() ?: "—"
+        chatToggle.visibility = if (isLive) View.VISIBLE else View.GONE
         chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
         val recent = messages.take(3).asReversed()
@@ -209,6 +223,7 @@ class LiveHudOverlay(
     fun hide() {
         hideKeyboard()
         runCatching { if (chatRoot.parent != null) windowManager.removeViewImmediate(chatRoot) }
+        runCatching { if (chatToggle.parent != null) windowManager.removeViewImmediate(chatToggle) }
         runCatching { if (hudRoot.parent != null) windowManager.removeViewImmediate(hudRoot) }
         attached = false
     }
@@ -220,6 +235,7 @@ class LiveHudOverlay(
             setComposerFocus(false)
         }
         if (attached) chatRoot.visibility = if (live && visible) View.VISIBLE else View.GONE
+        chatToggle.contentDescription = if (visible) "Fechar chat" else "Abrir chat"
     }
 
     private fun sendCurrentMessage() {
@@ -234,7 +250,7 @@ class LiveHudOverlay(
     private fun setComposerFocus(focus: Boolean) {
         val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         chatParams.flags = if (focus) flags else flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        runCatching { windowManager.updateViewLayout(chatRoot, chatParams) }
+        if (chatRoot.parent != null) runCatching { windowManager.updateViewLayout(chatRoot, chatParams) }
         if (focus) {
             composer.requestFocus()
             composer.post { (appContext.getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(composer, InputMethodManager.SHOW_IMPLICIT) }
