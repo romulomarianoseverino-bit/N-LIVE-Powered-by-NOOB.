@@ -36,11 +36,12 @@ class PcmAudioMetricsTest {
         assertEquals(9830, decode(output))
     }
 
-    @Test fun mixSaturatesInsteadOfWrapping() {
+    @Test fun mixReducesCombinedPeaksBeforePcmClipping() {
         val full = byteArrayOf(0xFF.toByte(), 0x7F)
         val output = ByteArray(2)
         assertTrue(PcmAudioMetrics.mix16Le(full, full, 1f, 1f, output))
-        assertEquals(Short.MAX_VALUE.toInt(), decode(output))
+        assertTrue(decode(output) in 28834..28836)
+        assertTrue(decode(output) < Short.MAX_VALUE.toInt())
     }
 
     private fun decode(pcm: ByteArray): Int =
