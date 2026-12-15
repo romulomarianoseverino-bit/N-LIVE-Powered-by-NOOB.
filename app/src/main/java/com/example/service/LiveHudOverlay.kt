@@ -184,18 +184,25 @@ class LiveHudOverlay(
         chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
         val recent = messages.take(3).asReversed()
-        recent.forEach { message ->
-            val line = TextView(appContext).apply {
-                text = android.text.SpannableStringBuilder().apply {
-                    append(message.authorName, android.text.style.StyleSpan(Typeface.BOLD), 0)
-                    append(": "); append(message.text)
+        if (recent.isEmpty()) {
+            // Keep the chat visibly present while waiting for approved YouTube messages.
+            emptyChatText.visibility = View.VISIBLE
+            messagesBox.addView(emptyChatText, LinearLayout.LayoutParams(-1, -2))
+        } else {
+            emptyChatText.visibility = View.GONE
+            recent.forEach { message ->
+                val line = TextView(appContext).apply {
+                    text = android.text.SpannableStringBuilder().apply {
+                        append(message.authorName, android.text.style.StyleSpan(Typeface.BOLD), 0)
+                        append(": "); append(message.text)
+                    }
+                    textSize = 11f; setTextColor(0xFFF1F4F8.toInt())
+                    maxLines = 2; setPadding(0, dp(1), 0, dp(1))
+                    background = null
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) }
                 }
-                textSize = 11f; setTextColor(0xFFF1F4F8.toInt())
-                maxLines = 2; setPadding(0, dp(1), 0, dp(1))
-                background = null
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) }
+                messagesBox.addView(line)
             }
-            messagesBox.addView(line)
         }
     }
 
