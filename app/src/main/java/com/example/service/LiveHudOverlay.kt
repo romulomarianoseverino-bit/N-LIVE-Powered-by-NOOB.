@@ -311,8 +311,8 @@ class LiveHudOverlay(
                     when (distances.indices.minByOrNull { distances[it] } ?: 0) {
                         0 -> chatButtonParams.x = 0
                         1 -> chatButtonParams.x = maxX
-                        2 -> chatButtonParams.y = maxY
-                        else -> chatButtonParams.y = 0
+                        2 -> chatButtonParams.y = 0
+                        else -> chatButtonParams.y = maxY
                     }
                     syncChatPanelPosition()
                     runCatching { windowManager.updateViewLayout(view, chatButtonParams) }
