@@ -193,8 +193,10 @@ class FloatingControlOverlay(
             setColor(0xFFFF4351.toInt())
         }
         contentDescription = "Encerrar transmissão ou gravação"
-        isClickable = false
-        isFocusable = false
+        // This is the ONLY stop target on the compact bubble.
+        // A normal tap anywhere else must only open/close the controls.
+        isClickable = true
+        isFocusable = true
         visibility = View.GONE
         layoutParams = FrameLayout.LayoutParams(dp(17), dp(17), Gravity.TOP or Gravity.END).apply {
             topMargin = dp(1)
@@ -307,6 +309,10 @@ class FloatingControlOverlay(
         profileBubble.addView(logoView)
         profileBubble.addView(timerLabel)
         profileBubble.addView(bubbleStopButton)
+        bubbleStopButton.setOnClickListener {
+            com.example.diagnostics.StartupFailureRecorder.stage("explicit_bubble_stop_button_tapped")
+            stopCurrentSession()
+        }
 
         // The closed state is only the circular channel avatar. The elapsed timer
         // is rendered inside that circle; no label or timer sits beside it.
@@ -829,7 +835,6 @@ class FloatingControlOverlay(
     private var dragInitialX = 0
     private var dragInitialY = 0
     private var bubbleMoved = false
-    private var bubbleStopTap = false
 
     private fun handleBubbleTouch(view: View, event: MotionEvent): Boolean {
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -840,14 +845,6 @@ class FloatingControlOverlay(
                 dragInitialX = params.x
                 dragInitialY = params.y
                 bubbleMoved = false
-                // Only the visible stop control may end the active session.
-                // The previous broad 20dp corner zone could interpret an ordinary
-                // bubble tap as a stop command on dense/tight screens.
-                bubbleStopTap = bubbleStopButton.visibility == View.VISIBLE &&
-                    event.x >= bubbleStopButton.left &&
-                    event.x <= bubbleStopButton.right &&
-                    event.y >= bubbleStopButton.top &&
-                    event.y <= bubbleStopButton.bottom
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -857,7 +854,6 @@ class FloatingControlOverlay(
                     bubbleMoved = true
                 }
                 if (bubbleMoved) {
-                    bubbleStopTap = false
                     params.x = dragInitialX + dx
                     params.y = dragInitialY + dy
                     keepWindowOnScreen()
@@ -867,18 +863,15 @@ class FloatingControlOverlay(
             MotionEvent.ACTION_UP -> {
                 if (bubbleMoved) {
                     dockBubbleToNearestEdge()
-                } else if (bubbleStopTap) {
-                    stopCurrentSession()
                 } else {
+                    // A tap on the main bubble can NEVER stop a session.
                     view.performClick()
                 }
                 bubbleMoved = false
-                bubbleStopTap = false
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 bubbleMoved = false
-                bubbleStopTap = false
                 return true
             }
         }
