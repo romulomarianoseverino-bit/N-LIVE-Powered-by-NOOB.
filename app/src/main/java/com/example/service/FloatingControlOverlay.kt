@@ -577,63 +577,59 @@ class FloatingControlOverlay(
             page = next
             panel.visibility = View.GONE
             settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
-            // Detach the bubble from its previous row before rebuilding the toolbar.
-            // Otherwise switching panels can throw "child already has a parent"
-            // and leave the floating bubble invisible.
-            // Detach every reused action before rebuilding. The action buttons
-            // live inside per-button rows; removing only the toolbar leaves those
-            // buttons parented to the old rows and the second open tap fails.
-            listOf(
-                profileBubble,
-                quickPauseButton,
-                quickStopButton,
-                quickBrushButton,
-                quickToolsButton
-            ).forEach { action -> (action.parent as? ViewGroup)?.removeView(action) }
+
+            listOf(profileBubble, quickPauseButton, quickStopButton, quickBrushButton, quickToolsButton)
+                .forEach { action -> (action.parent as? ViewGroup)?.removeView(action) }
             toolbar.removeAllViews()
             expandedTopRow.removeAllViews()
             expandedBottomRow.removeAllViews()
-            if (page == Page.CLOSED) {
-                toolbar.background = null
-                toolbar.setPadding(0, 0, 0, 0)
-                expandedTopRow.visibility = View.GONE
-                expandedBottomRow.visibility = View.GONE
-                // Preserve the last docked position on any of the four screen edges.
-                toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
-            } else if (page == Page.MAIN) {
-                toolbar.background = null
-                toolbar.orientation = LinearLayout.VERTICAL
-                toolbar.gravity = Gravity.CENTER
-                toolbar.setPadding(0, dp(4), 0, dp(4))
-                expandedTopRow.visibility = View.VISIBLE
-                expandedBottomRow.visibility = View.VISIBLE
-                val actionSize = dp(46) // Keep current button diameter unchanged.
-                fun addRoundAction(row: LinearLayout, button: View) {
-                    row.addView(button, LinearLayout.LayoutParams(actionSize, actionSize).apply {
-                        marginStart = dp(4); marginEnd = dp(4); topMargin = dp(3); bottomMargin = dp(3)
-                    })
-                }
-                addRoundAction(expandedTopRow, quickPauseButton)
-                expandedTopRow.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize).apply { marginStart = dp(4); marginEnd = dp(4) })
-                addRoundAction(expandedTopRow, quickToolsButton)
-                addRoundAction(expandedBottomRow, quickStopButton)
-                addRoundAction(expandedBottomRow, quickBrushButton)
-                toolbar.addView(expandedTopRow)
-                toolbar.addView(expandedBottomRow)
-            } else {
+
+            when (page) {
+                Page.CLOSED -> {
+                    toolbar.background = null
                     toolbar.orientation = LinearLayout.VERTICAL
-                    addEdgeAction(quickPauseButton, dockedToRight)
-                    addEdgeAction(profileBubble, dockedToRight)
-                    addEdgeAction(quickStopButton, !dockedToRight)
-                    addEdgeAction(quickToolsButton, dockedToRight)
+                    toolbar.gravity = Gravity.CENTER
+                    toolbar.setPadding(0, 0, 0, 0)
+                    expandedTopRow.visibility = View.GONE
+                    expandedBottomRow.visibility = View.GONE
+                    toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
                 }
-            } else {
-                toolbar.background = null
-                toolbar.setPadding(0, 0, 0, 0)
-                expandedBottomRow.visibility = View.GONE
-                expandedTopRow.visibility = View.GONE
-                expandedBottomRow.visibility = View.GONE
-                toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+                Page.MAIN -> {
+                    toolbar.background = null
+                    toolbar.orientation = LinearLayout.VERTICAL
+                    toolbar.gravity = Gravity.CENTER
+                    toolbar.setPadding(0, dp(4), 0, dp(4))
+                    expandedTopRow.visibility = View.VISIBLE
+                    expandedBottomRow.visibility = View.VISIBLE
+                    val actionSize = dp(46) // Keep current button diameter unchanged.
+                    fun addRoundAction(row: LinearLayout, button: View) {
+                        row.addView(button, LinearLayout.LayoutParams(actionSize, actionSize).apply {
+                            marginStart = dp(4)
+                            marginEnd = dp(4)
+                            topMargin = dp(3)
+                            bottomMargin = dp(3)
+                        })
+                    }
+                    addRoundAction(expandedTopRow, quickPauseButton)
+                    expandedTopRow.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize).apply {
+                        marginStart = dp(4)
+                        marginEnd = dp(4)
+                    })
+                    addRoundAction(expandedTopRow, quickToolsButton)
+                    addRoundAction(expandedBottomRow, quickStopButton)
+                    addRoundAction(expandedBottomRow, quickBrushButton)
+                    toolbar.addView(expandedTopRow)
+                    toolbar.addView(expandedBottomRow)
+                }
+                Page.SETTINGS -> {
+                    toolbar.background = null
+                    toolbar.orientation = LinearLayout.VERTICAL
+                    toolbar.gravity = Gravity.CENTER
+                    toolbar.setPadding(0, 0, 0, 0)
+                    expandedTopRow.visibility = View.GONE
+                    expandedBottomRow.visibility = View.GONE
+                    toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+                }
             }
             if (attached) root.post { keepWindowOnScreen() }
             com.example.diagnostics.StartupFailureRecorder.stage("floating_ui_page_open_success page=$next")
