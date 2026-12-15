@@ -98,8 +98,8 @@ class LiveHudOverlay(
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
     }
-    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.66f).toInt(), dp(280)).coerceAtLeast(dp(190)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(76); title = "N LIVE live chat"
+    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.58f).toInt(), dp(250)).coerceAtLeast(dp(170)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(44); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
@@ -120,10 +120,10 @@ class LiveHudOverlay(
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(closeChat, LinearLayout.LayoutParams(dp(30), dp(30)))
+            addView(closeChat, LinearLayout.LayoutParams(dp(24), dp(24)))
         })
         messagesScroll.addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
-        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(78)))
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(58)))
         chatRoot.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
@@ -186,10 +186,10 @@ class LiveHudOverlay(
                     append(message.authorName, android.text.style.StyleSpan(Typeface.BOLD), 0)
                     append(": "); append(message.text)
                 }
-                textSize = 12f; setTextColor(0xFFF1F4F8.toInt())
-                maxLines = 2; setPadding(dp(6), dp(4), dp(6), dp(4))
-                background = panelBackground(0xB8171B22.toInt(), 0x4459616D, 9)
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) }
+                textSize = 11f; setTextColor(0xFFF1F4F8.toInt())
+                maxLines = 2; setPadding(0, dp(1), 0, dp(1))
+                background = null
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) }
             }
             messagesBox.addView(line)
         }
