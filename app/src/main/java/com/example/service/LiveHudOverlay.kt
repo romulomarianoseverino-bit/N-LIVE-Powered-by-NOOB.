@@ -61,7 +61,7 @@ class LiveHudOverlay(
         text = "—"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
     }
     private val chatToggle = TextView(context).apply {
-        text = "▤"; textSize = 17f; typeface = Typeface.DEFAULT_BOLD
+        text = "💬"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(0xFFE5E9EF.toInt()); gravity = Gravity.CENTER
         setPadding(dp(7), dp(2), dp(7), dp(2))
         background = null
@@ -191,7 +191,7 @@ class LiveHudOverlay(
                 background = panelBackground(0xB8171B22.toInt(), 0x4459616D, 9)
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) }
             }
-            messagesBox.addView(line, LinearLayout.LayoutParams(-1, -2))
+            messagesBox.addView(line)
         }
     }
 
