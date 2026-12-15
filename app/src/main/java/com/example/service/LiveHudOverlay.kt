@@ -1,6 +1,9 @@
 package com.example.service
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -52,8 +55,16 @@ class LiveHudOverlay(
         text = "AO VIVO"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(0xFFE7EAF0.toInt()); setPadding(dp(3), 0, dp(8), 0)
     }
-    private val viewerIcon = ImageView(context).apply {
-        setImageResource(android.R.drawable.ic_menu_myplaces); setColorFilter(Color.WHITE)
+    private val viewerIcon = object : View(context) {
+        private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val d = resources.displayMetrics.density
+            canvas.drawCircle(9f * d, 7f * d, 4f * d, iconPaint)
+            canvas.drawCircle(18f * d, 8f * d, 3.5f * d, iconPaint)
+            canvas.drawRoundRect(RectF(2f * d, 13f * d, 16f * d, 23f * d), 5f * d, 5f * d, iconPaint)
+            canvas.drawRoundRect(RectF(13f * d, 15f * d, 25f * d, 23f * d), 5f * d, 5f * d, iconPaint)
+        }
         contentDescription = "Pessoas assistindo simultaneamente"
         layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(8); marginEnd = dp(3) }
     }
@@ -116,7 +127,6 @@ class LiveHudOverlay(
         hudRoot.addView(liveText)
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
-        hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
         messagesScroll.addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
         chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(64)))
         chatToggle.setOnClickListener { setChatVisible(!chatVisible) }
