@@ -270,8 +270,8 @@ class FloatingControlOverlay(
     private val quickStopButton = quickCircleButton("■", "Encerrar transmissão").apply {
         setTextColor(0xFFFF4351.toInt())
     }
-    private val quickBrushButton = quickCircleButton("⌂", "Recolher controles flutuantes")
-    private val quickSettingsButton = quickCircleButton("⚙", "Abrir configurações")
+    private val quickBrushButton = quickCircleButton("🖌", "Recolher controles flutuantes")
+    private val quickToolsButton = quickCircleButton("⚒", "Abrir ferramentas e configurações")
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -475,7 +475,7 @@ class FloatingControlOverlay(
         }
         quickStopButton.setOnClickListener { stopCurrentSession() }
         quickBrushButton.setOnClickListener { showPage(Page.CLOSED) }
-        quickSettingsButton.setOnClickListener { showPage(Page.SETTINGS) }
+        quickToolsButton.setOnClickListener { showPage(Page.SETTINGS) }
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         recordButton.setOnClickListener {
             onStartRecording()
@@ -588,7 +588,7 @@ class FloatingControlOverlay(
                 quickPauseButton,
                 quickStopButton,
                 quickBrushButton,
-                quickSettingsButton
+                quickToolsButton
             ).forEach { action -> (action.parent as? ViewGroup)?.removeView(action) }
             toolbar.removeAllViews()
             expandedTopRow.removeAllViews()
@@ -596,50 +596,42 @@ class FloatingControlOverlay(
             if (page == Page.CLOSED) {
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
+                expandedTopRow.visibility = View.GONE
                 expandedBottomRow.visibility = View.GONE
                 // Preserve the last docked position on any of the four screen edges.
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             } else if (page == Page.MAIN) {
                 toolbar.background = null
+                toolbar.orientation = LinearLayout.VERTICAL
+                toolbar.gravity = Gravity.CENTER
                 toolbar.setPadding(0, dp(4), 0, dp(4))
-                expandedBottomRow.visibility = View.GONE
-                val actionSize = dp(46)
-                fun addEdgeAction(button: View, alignEnd: Boolean) {
-                    val line = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = if (alignEnd) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.START or Gravity.CENTER_VERTICAL
-                        layoutParams = LinearLayout.LayoutParams(dp(112), actionSize).apply {
-                            topMargin = dp(4)
-                            bottomMargin = dp(4)
-                        }
-                    }
-                    line.addView(button, LinearLayout.LayoutParams(actionSize, actionSize))
-                    toolbar.addView(line)
+                expandedTopRow.visibility = View.VISIBLE
+                expandedBottomRow.visibility = View.VISIBLE
+                val actionSize = dp(46) // Keep current button diameter unchanged.
+                fun addRoundAction(row: LinearLayout, button: View) {
+                    row.addView(button, LinearLayout.LayoutParams(actionSize, actionSize).apply {
+                        marginStart = dp(4); marginEnd = dp(4); topMargin = dp(3); bottomMargin = dp(3)
+                    })
                 }
-                if (dockEdge == DockEdge.TOP || dockEdge == DockEdge.BOTTOM) {
-                    toolbar.orientation = LinearLayout.HORIZONTAL
-                    toolbar.gravity = if (dockedToRight) Gravity.END or Gravity.CENTER_VERTICAL
-                        else Gravity.START or Gravity.CENTER_VERTICAL
-                    fun addHorizontalAction(button: View) {
-                        toolbar.addView(button, LinearLayout.LayoutParams(actionSize, actionSize).apply {
-                            marginStart = dp(3)
-                            marginEnd = dp(3)
-                        })
-                    }
-                    addHorizontalAction(quickPauseButton)
-                    addHorizontalAction(profileBubble)
-                    addHorizontalAction(quickStopButton)
-                    addHorizontalAction(quickSettingsButton)
-                } else {
+                addRoundAction(expandedTopRow, quickPauseButton)
+                expandedTopRow.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize).apply { marginStart = dp(4); marginEnd = dp(4) })
+                addRoundAction(expandedTopRow, quickToolsButton)
+                addRoundAction(expandedBottomRow, quickStopButton)
+                addRoundAction(expandedBottomRow, quickBrushButton)
+                toolbar.addView(expandedTopRow)
+                toolbar.addView(expandedBottomRow)
+            } else {
                     toolbar.orientation = LinearLayout.VERTICAL
                     addEdgeAction(quickPauseButton, dockedToRight)
                     addEdgeAction(profileBubble, dockedToRight)
                     addEdgeAction(quickStopButton, !dockedToRight)
-                    addEdgeAction(quickSettingsButton, dockedToRight)
+                    addEdgeAction(quickToolsButton, dockedToRight)
                 }
             } else {
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
+                expandedBottomRow.visibility = View.GONE
+                expandedTopRow.visibility = View.GONE
                 expandedBottomRow.visibility = View.GONE
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             }
@@ -657,6 +649,8 @@ class FloatingControlOverlay(
                 panel.visibility = View.GONE
                 (profileBubble.parent as? ViewGroup)?.removeView(profileBubble)
                 toolbar.removeAllViews()
+                expandedTopRow.removeAllViews()
+                expandedBottomRow.removeAllViews()
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
                 if (attached) root.post { keepWindowOnScreen() }
             }.onFailure { recoveryError ->
