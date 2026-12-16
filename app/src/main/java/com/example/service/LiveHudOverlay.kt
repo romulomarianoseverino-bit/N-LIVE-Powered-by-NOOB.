@@ -44,9 +44,9 @@ class LiveHudOverlay(
     private val chatRoot = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, 0, 0, 0)
-        // Chat opens as a separate compact panel above its bottom-left button.
+        // Painel compacto, ancorado diretamente acima do controle flutuante.
         background = panelBackground(0xE51B2029.toInt(), 0xFF596273.toInt(), 12)
-        setPadding(dp(9), dp(7), dp(9), dp(7))
+        setPadding(dp(8), dp(6), dp(8), dp(6))
     }
     private val liveDot = TextView(context).apply {
         text = "●"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
@@ -116,10 +116,6 @@ class LiveHudOverlay(
         text = "CHAT"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(0xFFD0D6DF.toInt()); setPadding(0, 0, 0, dp(3))
     }
-    private val closeChat = TextView(context).apply {
-        text = "⌄"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-        contentDescription = "Recolher chat"
-    }
     private val messagesBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val messagesScroll = ScrollView(context).apply {
         isFillViewport = false
@@ -161,8 +157,8 @@ class LiveHudOverlay(
     private val chatButtonParams = overlayParams(dp(48), dp(32)).apply {
         gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(72); title = "N LIVE chat button"
     }
-    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(300)).coerceAtLeast(dp(190)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(154); title = "N LIVE live chat"
+    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.68f).toInt(), dp(280)).coerceAtLeast(dp(180)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+        gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(112); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
@@ -173,6 +169,7 @@ class LiveHudOverlay(
     private var downRawY = 0f
     private var startX = 0
     private var startY = 0
+    private var lastRenderedMessagesKey: String? = null
 
     init {
         hudRoot.addView(liveDot)
@@ -180,18 +177,16 @@ class LiveHudOverlay(
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
         messagesScroll.addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
-        chatHeader.addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        chatHeader.addView(closeChat, LinearLayout.LayoutParams(dp(32), dp(28)))
+        chatHeader.addView(chatTitle, LinearLayout.LayoutParams(-1, dp(26)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, dp(40), 1f))
         composerRow.addView(sendButton, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
             marginStart = dp(7)
         })
         chatRoot.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(28)))
-        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(96)))
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(72)))
         chatRoot.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
         chatRoot.visibility = View.GONE
         chatToggle.setOnTouchListener { view, event -> handleChatButtonTouch(view, event) }
-        closeChat.setOnClickListener { setChatVisible(false) }
         sendButton.setOnClickListener { sendCurrentMessage() }
         composer.setOnClickListener { setComposerFocus(true) }
         composer.setOnEditorActionListener { _, actionId, _ ->
@@ -241,8 +236,11 @@ class LiveHudOverlay(
         viewerText.text = (viewers ?: 0).toString()
         chatToggle.visibility = if (isLive) View.VISIBLE else View.GONE
         chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
-        messagesBox.removeAllViews()
         val recent = messages.take(3).asReversed()
+        val renderKey = recent.joinToString("|") { "${it.id}:${it.authorName}:${it.text}" }
+        if (renderKey == lastRenderedMessagesKey) return
+        lastRenderedMessagesKey = renderKey
+        messagesBox.removeAllViews()
         if (recent.isEmpty()) {
             // Keep the chat visibly present while waiting for approved YouTube messages.
             emptyChatText.visibility = View.VISIBLE
@@ -262,6 +260,7 @@ class LiveHudOverlay(
                 }
                 messagesBox.addView(line)
             }
+            messagesScroll.post { messagesScroll.fullScroll(View.FOCUS_DOWN) }
         }
     }
 
@@ -279,7 +278,11 @@ class LiveHudOverlay(
             composer.clearFocus()
             setComposerFocus(false)
         }
-        if (attached) chatRoot.visibility = if (live && visible) View.VISIBLE else View.GONE
+        syncChatPanelPosition()
+        if (attached) {
+            chatRoot.visibility = if (live && visible) View.VISIBLE else View.GONE
+            runCatching { windowManager.updateViewLayout(chatRoot, chatParams) }
+        }
         chatToggle.contentDescription = if (visible) "Fechar chat" else "Abrir chat"
         chatToggle.invalidate()
     }
@@ -380,7 +383,8 @@ class LiveHudOverlay(
     private fun syncChatPanelPosition() {
         // WindowManager usa deslocamento a partir da borda inferior neste overlay.
         chatParams.x = chatButtonParams.x
-        chatParams.y = chatButtonParams.y + dp(38)
+        // Keep the panel directly above the button at every screen edge.
+        chatParams.y = chatButtonParams.y + chatButtonParams.height + dp(8)
         if (chatRoot.parent != null) {
             runCatching { windowManager.updateViewLayout(chatRoot, chatParams) }
         }
