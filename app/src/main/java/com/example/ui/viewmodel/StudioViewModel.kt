@@ -796,7 +796,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         const val CHAT_RETRY_INTERVAL_MS = 6_000L
         const val CHAT_MIN_INTERVAL_MS = 3_000L
         const val CHAT_MAX_INTERVAL_MS = 30_000L
-        const val CHAT_ID_REFRESH_INTERVAL_MS = 20_000L
+        const val CHAT_ID_REFRESH_INTERVAL_MS = 8_000L
     }
 
     private fun postFeedback(msg: String) {
@@ -825,6 +825,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         pollingSession
                     }
                     nextChatIdRefreshAtMs = now + CHAT_ID_REFRESH_INTERVAL_MS
+                    // Keep the recovered chat ID in the shared active session too.
+                    // The polling coroutine uses a local copy; without this update,
+                    // the floating composer could keep sending with a stale session
+                    // whose activeLiveChatId is still blank.
+                    if (!pollingSession.activeLiveChatId.isNullOrBlank()) {
+                        val active = _activeSession.value
+                        if (active?.id == pollingSession.id &&
+                            active.activeLiveChatId != pollingSession.activeLiveChatId
+                        ) {
+                            _activeSession.value = pollingSession
+                            Log.i(DIAGNOSTIC_TAG, "Recovered YouTube live chat ID synchronized with active session")
+                        }
+                    }
                 }
 
                 // A transient HTTP/socket/serialization failure must not terminate
