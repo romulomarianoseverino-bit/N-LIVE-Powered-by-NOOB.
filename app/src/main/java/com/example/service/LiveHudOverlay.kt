@@ -38,8 +38,9 @@ class LiveHudOverlay(
     }
     private val chatRoot = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(12), dp(10), dp(12), dp(10))
-        background = panelBackground(0xF2181D27.toInt(), 0xFF535B68.toInt(), 16)
+        setPadding(0, 0, 0, 0)
+        background = null
+        isClickable = true
     }
     private val liveDot = TextView(context).apply {
         text = "●"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
@@ -91,12 +92,17 @@ class LiveHudOverlay(
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(12); title = "N LIVE status HUD"
     }
-    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(320)).coerceAtLeast(dp(220)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(180); title = "N LIVE live chat"
+    private val chatParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+        gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(92); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
     private var chatVisible = true
+    private val composerRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = View.GONE
+    }
     private var live = false
     private var dragging = false
     private var downRawX = 0f
@@ -110,18 +116,22 @@ class LiveHudOverlay(
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
         hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
-        chatRoot.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(closeChat, LinearLayout.LayoutParams(dp(30), dp(30)))
-        })
-        chatRoot.addView(messagesBox, LinearLayout.LayoutParams(-1, -2))
-        chatRoot.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(sendButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        chatToggle.setOnClickListener { setChatVisible(!chatVisible) }
+        chatRoot.addView(messagesBox, LinearLayout.LayoutParams(-2, -2))
+        composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
+        composerRow.addView(sendButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
+        chatRoot.addView(composerRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        chatToggle.setOnClickListener {
+            setChatVisible(!chatVisible)
+            if (chatVisible) openComposer()
+        }
+        chatRoot.setOnClickListener {
+            if (chatVisible) {
+                if (composerRow.visibility == View.VISIBLE) {
+                    composerRow.visibility = View.GONE
+                    setComposerFocus(false)
+                } else openComposer()
+            }
+        }
         closeChat.setOnClickListener { setChatVisible(false) }
         sendButton.setOnClickListener { sendCurrentMessage() }
         composer.setOnClickListener { setComposerFocus(true) }
@@ -170,18 +180,23 @@ class LiveHudOverlay(
         viewerText.text = viewers?.toString() ?: "—"
         chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
-        val recent = messages.take(3).asReversed()
+        val recent = messages.take(1).asReversed()
         if (recent.isEmpty()) messagesBox.addView(emptyChatText)
         recent.forEach { message ->
             val line = TextView(appContext).apply {
                 text = android.text.SpannableStringBuilder().apply {
-                    append(message.authorName, android.text.style.StyleSpan(Typeface.BOLD), 0)
+                    val authorStart = length
+                    append("@")
+                    append(message.authorName)
+                    setSpan(android.text.style.ForegroundColorSpan(0xFFFFB45C.toInt()), authorStart, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(android.text.style.StyleSpan(Typeface.BOLD), authorStart, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     append(": "); append(message.text)
                 }
                 textSize = 13f; setTextColor(0xFFF1F4F8.toInt())
-                maxLines = 3; setPadding(0, dp(2), 0, dp(2))
+                maxLines = 2; setPadding(dp(4), dp(2), dp(4), dp(2))
+                background = panelBackground(0xA8171B22.toInt(), 0x0059616D, 8)
             }
-            messagesBox.addView(line, LinearLayout.LayoutParams(-1, -2))
+            messagesBox.addView(line, LinearLayout.LayoutParams(-2, -2))
         }
     }
 
@@ -195,10 +210,16 @@ class LiveHudOverlay(
     private fun setChatVisible(visible: Boolean) {
         chatVisible = visible
         if (!visible) {
+            composerRow.visibility = View.GONE
             composer.clearFocus()
             setComposerFocus(false)
         }
         if (attached) chatRoot.visibility = if (live && visible) View.VISIBLE else View.GONE
+    }
+
+    private fun openComposer() {
+        composerRow.visibility = View.VISIBLE
+        setComposerFocus(true)
     }
 
     private fun sendCurrentMessage() {
