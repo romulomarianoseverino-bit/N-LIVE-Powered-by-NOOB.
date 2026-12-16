@@ -57,14 +57,16 @@ class LiveHudOverlay(
         setTextColor(0xFFE7EAF0.toInt()); setPadding(dp(3), 0, dp(8), 0)
     }
     private val viewerIcon = object : View(context) {
-        private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+        private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2f * resources.displayMetrics.density
+        }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val d = resources.displayMetrics.density
-            canvas.drawCircle(9f * d, 7f * d, 4f * d, iconPaint)
-            canvas.drawCircle(18f * d, 8f * d, 3.5f * d, iconPaint)
-            canvas.drawRoundRect(RectF(2f * d, 13f * d, 16f * d, 23f * d), 5f * d, 5f * d, iconPaint)
-            canvas.drawRoundRect(RectF(13f * d, 15f * d, 25f * d, 23f * d), 5f * d, 5f * d, iconPaint)
+            canvas.drawCircle(12f * d, 7f * d, 4.2f * d, iconPaint)
+            canvas.drawCircle(19f * d, 9f * d, 3.2f * d, iconPaint)
+            canvas.drawRoundRect(RectF(3f * d, 14f * d, 21f * d, 25f * d), 7f * d, 7f * d, iconPaint)
+            canvas.drawArc(RectF(15f * d, 15f * d, 26f * d, 25f * d), 185f, 170f, false, iconPaint)
         }
         init {
             contentDescription = "Pessoas assistindo simultaneamente"
@@ -75,19 +77,34 @@ class LiveHudOverlay(
         }
     }
     private val viewerText = TextView(context).apply {
-        text = "—"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+        text = "0"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
     }
-    private val chatToggle = TextView(context).apply {
-        text = "💬"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(0xFFE5E9EF.toInt()); gravity = Gravity.CENTER
-        setPadding(dp(7), dp(2), dp(7), dp(2))
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(0xE52A303B.toInt())
-            setStroke(dp(1), 0xFFFF861F.toInt())
+    private val chatToggle = object : View(context) {
+        private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; style = Paint.Style.STROKE
+            strokeWidth = 2.2f * resources.displayMetrics.density
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
         }
-        contentDescription = "Abrir ou fechar chat"
-        layoutParams = FrameLayout.LayoutParams(dp(48), dp(48))
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val d = resources.displayMetrics.density
+            val bubble = RectF(12f*d, 13f*d, 38f*d, 34f*d)
+            canvas.drawRoundRect(bubble, 4f*d, 4f*d, iconPaint)
+            val tail = android.graphics.Path().apply {
+                moveTo(19f*d, 34f*d); lineTo(16f*d, 40f*d); lineTo(26f*d, 34f*d)
+            }
+            canvas.drawPath(tail, iconPaint)
+            canvas.drawLine(46f*d, 23f*d, 54f*d, 31f*d, iconPaint)
+            canvas.drawLine(54f*d, 31f*d, 46f*d, 39f*d, iconPaint)
+        }
+        init {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(15).toFloat()
+                setColor(0xB8202530.toInt())
+            }
+            contentDescription = "Abrir ou fechar chat"
+            layoutParams = FrameLayout.LayoutParams(dp(68), dp(54))
+        }
     }
     private val chatTitle = TextView(context).apply {
         text = "CHAT"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
@@ -121,7 +138,7 @@ class LiveHudOverlay(
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
     }
     private val chatButtonParams = overlayParams(dp(48), dp(48)).apply {
-        gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(96); title = "N LIVE chat button"
+        gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(72); title = "N LIVE chat button"
     }
     private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(300)).coerceAtLeast(dp(190)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(154); title = "N LIVE live chat"
@@ -193,7 +210,7 @@ class LiveHudOverlay(
     fun update(viewers: Int?, messages: List<ChatMessageEntity>, isLive: Boolean) {
         live = isLive
         hudRoot.visibility = if (isLive) View.VISIBLE else View.GONE
-        viewerText.text = viewers?.toString() ?: "—"
+        viewerText.text = (viewers ?: 0).toString()
         chatToggle.visibility = if (isLive) View.VISIBLE else View.GONE
         chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
