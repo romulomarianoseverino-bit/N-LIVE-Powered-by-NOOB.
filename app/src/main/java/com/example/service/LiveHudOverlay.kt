@@ -46,7 +46,7 @@ class LiveHudOverlay(
         setPadding(0, 0, 0, 0)
         // Painel compacto, ancorado diretamente acima do controle flutuante.
         background = panelBackground(0xE51B2029.toInt(), 0xFF596273.toInt(), 12)
-        setPadding(dp(8), dp(6), dp(8), dp(6))
+        setPadding(dp(7), dp(5), dp(7), dp(5))
     }
     private val liveDot = TextView(context).apply {
         text = "●"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
@@ -126,13 +126,13 @@ class LiveHudOverlay(
         setTextColor(0xFFD9DEE7.toInt()); setPadding(0, dp(3), 0, dp(3))
     }
     private val composer = EditText(context).apply {
-        hint = "Comentar na live…"; textSize = 14f; maxLines = 3; setTextColor(Color.WHITE)
-        setHintTextColor(0xFFADB5C2.toInt()); setPadding(dp(9), dp(7), dp(9), dp(7))
+        hint = "Comentar na live…"; textSize = 13f; maxLines = 2; setTextColor(Color.WHITE)
+        setHintTextColor(0xFFADB5C2.toInt()); setPadding(dp(8), dp(5), dp(8), dp(5))
         background = panelBackground(0xFF252C38.toInt(), 0xFF626C7B.toInt(), 10)
         imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
     }
     private val sendButton = TextView(context).apply {
-        text = "➤"; textSize = 21f; typeface = Typeface.DEFAULT_BOLD
+        text = "➤"; textSize = 18f; typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER; setTextColor(Color.WHITE)
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
@@ -157,7 +157,7 @@ class LiveHudOverlay(
     private val chatButtonParams = overlayParams(dp(48), dp(32)).apply {
         gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(72); title = "N LIVE chat button"
     }
-    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.68f).toInt(), dp(280)).coerceAtLeast(dp(180)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+    private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.56f).toInt(), dp(220)).coerceAtLeast(dp(170)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(112); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
@@ -178,12 +178,12 @@ class LiveHudOverlay(
         hudRoot.addView(viewerText)
         messagesScroll.addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
         chatHeader.addView(chatTitle, LinearLayout.LayoutParams(-1, dp(26)))
-        composerRow.addView(composer, LinearLayout.LayoutParams(0, dp(40), 1f))
+        composerRow.addView(composer, LinearLayout.LayoutParams(0, dp(36), 1f))
         composerRow.addView(sendButton, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
             marginStart = dp(7)
         })
-        chatRoot.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(28)))
-        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(72)))
+        chatRoot.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(22)))
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(48)))
         chatRoot.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
         chatRoot.visibility = View.GONE
         chatToggle.setOnTouchListener { view, event -> handleChatButtonTouch(view, event) }
@@ -253,7 +253,7 @@ class LiveHudOverlay(
                         append(message.authorName, android.text.style.StyleSpan(Typeface.BOLD), 0)
                         append(": "); append(message.text)
                     }
-                    textSize = 11f; setTextColor(0xFFF1F4F8.toInt())
+                    textSize = 10f; setTextColor(0xFFF1F4F8.toInt())
                     maxLines = 2; setPadding(0, dp(1), 0, dp(1))
                     background = null
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) }
@@ -384,7 +384,7 @@ class LiveHudOverlay(
         // WindowManager usa deslocamento a partir da borda inferior neste overlay.
         chatParams.x = chatButtonParams.x
         // Keep the panel directly above the button at every screen edge.
-        chatParams.y = chatButtonParams.y + chatButtonParams.height + dp(8)
+        chatParams.y = chatButtonParams.y + chatButtonParams.height + dp(4)
         if (chatRoot.parent != null) {
             runCatching { windowManager.updateViewLayout(chatRoot, chatParams) }
         }
