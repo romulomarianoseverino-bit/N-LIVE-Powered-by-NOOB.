@@ -93,7 +93,7 @@ class LiveHudOverlay(
         gravity = Gravity.TOP or Gravity.START; x = dp(40); y = dp(12); title = "N LIVE status HUD"
     }
     private val chatParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(92); title = "N LIVE live chat"
+        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = (context.resources.displayMetrics.heightPixels - dp(220)).coerceAtLeast(dp(100)); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
@@ -115,7 +115,6 @@ class LiveHudOverlay(
         hudRoot.addView(liveText)
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
-        hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
         chatRoot.addView(messagesBox, LinearLayout.LayoutParams(-2, -2))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
         composerRow.addView(sendButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
