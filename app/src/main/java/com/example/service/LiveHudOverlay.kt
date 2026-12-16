@@ -82,28 +82,34 @@ class LiveHudOverlay(
     private val chatToggle = object : View(context) {
         private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; style = Paint.Style.STROKE
-            strokeWidth = 2.2f * resources.displayMetrics.density
+            strokeWidth = 1.8f * resources.displayMetrics.density
             strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
         }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val d = resources.displayMetrics.density
-            val bubble = RectF(12f*d, 13f*d, 38f*d, 34f*d)
-            canvas.drawRoundRect(bubble, 4f*d, 4f*d, iconPaint)
+            // Controle compacto como na captura: balão à esquerda e seta à direita.
+            val bubble = RectF(5f*d, 7f*d, 25f*d, 24f*d)
+            canvas.drawRoundRect(bubble, 3f*d, 3f*d, iconPaint)
             val tail = android.graphics.Path().apply {
-                moveTo(19f*d, 34f*d); lineTo(16f*d, 40f*d); lineTo(26f*d, 34f*d)
+                moveTo(10f*d, 24f*d); lineTo(8f*d, 29f*d); lineTo(16f*d, 24f*d)
             }
             canvas.drawPath(tail, iconPaint)
-            canvas.drawLine(46f*d, 23f*d, 54f*d, 31f*d, iconPaint)
-            canvas.drawLine(54f*d, 31f*d, 46f*d, 39f*d, iconPaint)
+            if (chatVisible) {
+                canvas.drawLine(43f*d, 8f*d, 35f*d, 16f*d, iconPaint)
+                canvas.drawLine(35f*d, 16f*d, 43f*d, 24f*d, iconPaint)
+            } else {
+                canvas.drawLine(35f*d, 8f*d, 43f*d, 16f*d, iconPaint)
+                canvas.drawLine(43f*d, 16f*d, 35f*d, 24f*d, iconPaint)
+            }
         }
         init {
             background = GradientDrawable().apply {
-                cornerRadius = dp(15).toFloat()
+                cornerRadius = dp(9).toFloat()
                 setColor(0xB8202530.toInt())
             }
             contentDescription = "Abrir ou fechar chat"
-            layoutParams = FrameLayout.LayoutParams(dp(68), dp(54))
+            layoutParams = FrameLayout.LayoutParams(dp(48), dp(32))
         }
     }
     private val chatTitle = TextView(context).apply {
@@ -137,7 +143,7 @@ class LiveHudOverlay(
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
     }
-    private val chatButtonParams = overlayParams(dp(68), dp(54)).apply {
+    private val chatButtonParams = overlayParams(dp(48), dp(32)).apply {
         gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(72); title = "N LIVE chat button"
     }
     private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(300)).coerceAtLeast(dp(190)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
@@ -253,6 +259,7 @@ class LiveHudOverlay(
         }
         if (attached) chatRoot.visibility = if (live && visible) View.VISIBLE else View.GONE
         chatToggle.contentDescription = if (visible) "Fechar chat" else "Abrir chat"
+        chatToggle.invalidate()
     }
 
     private fun sendCurrentMessage() {
@@ -351,7 +358,7 @@ class LiveHudOverlay(
     private fun syncChatPanelPosition() {
         // WindowManager usa deslocamento a partir da borda inferior neste overlay.
         chatParams.x = chatButtonParams.x
-        chatParams.y = chatButtonParams.y + dp(58)
+        chatParams.y = chatButtonParams.y + dp(38)
         if (chatRoot.parent != null) {
             runCatching { windowManager.updateViewLayout(chatRoot, chatParams) }
         }
