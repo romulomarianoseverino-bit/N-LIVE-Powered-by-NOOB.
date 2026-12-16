@@ -548,8 +548,13 @@ class StudioRepository(
     suspend fun sendChatMessageToYouTube(session: BroadcastSessionEntity, text: String): Result<Unit> {
         val clean = text.trim()
         if (clean.isBlank()) return Result.failure(IllegalArgumentException("Mensagem vazia"))
-        val chatId = session.activeLiveChatId
-            ?: return Result.failure(IllegalStateException("Transmissão sem activeLiveChatId conectado ao YouTube."))
+        // Resolve the chat ID on demand as a final safeguard for the floating
+        // composer, including the first send immediately after the live starts.
+        val resolvedSession = if (session.activeLiveChatId.isNullOrBlank()) {
+            refreshActiveLiveChatId(session)
+        } else session
+        val chatId = resolvedSession.activeLiveChatId
+            ?: return Result.failure(IllegalStateException("O chat do YouTube ainda está sendo preparado. Aguarde alguns segundos e tente novamente."))
         val prefs = prefsRepo.preferencesFlow.first()
         val token = oauthManager.getValidAccessToken(prefs.youtubeOAuthClientId)
             ?: return Result.failure(IllegalStateException("Autenticação OAuth do YouTube expirada ou ausente."))
