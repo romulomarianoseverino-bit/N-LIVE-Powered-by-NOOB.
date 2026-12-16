@@ -569,6 +569,25 @@ class StudioRepository(
         }
     }
 
+    /**
+     * Known automated chat accounts stay visible in chat history, but are not
+     * read aloud by the N LIVE assistant. This is deliberately limited to
+     * exact account names to avoid suppressing ordinary human viewers.
+     */
+    private fun isAutomatedChatAccount(authorName: String): Boolean {
+        val normalized = authorName.trim().lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]"), "")
+        return normalized in setOf(
+            "streamelements",
+            "nightbot",
+            "moobot",
+            "streamlabs",
+            "wizebot",
+            "fossabot",
+            "botrix"
+        )
+    }
+
     suspend fun ingestChatMessage(
         messageId: String,
         sessionId: Long,
@@ -634,7 +653,7 @@ class StudioRepository(
         if (analysis.moderationStatus == ModerationStatus.APPROVED) {
             // Read every message approved by moderation. Restricting TTS to
             // questions/highlights made ordinary viewers' comments appear to be ignored.
-            val shouldSpeak = prefs.ttsEnabled
+            val shouldSpeak = prefs.ttsEnabled && !isAutomatedChatAccount(authorName)
 
             if (shouldSpeak && dao.claimMessageForTts(messageId) > 0) {
                 ttsManager.applyConfig(prefs.ttsRate, prefs.ttsPitch, prefs.ttsVolume, prefs.ttsVoiceName)
