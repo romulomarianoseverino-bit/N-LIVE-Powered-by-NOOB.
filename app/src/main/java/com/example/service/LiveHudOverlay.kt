@@ -136,9 +136,24 @@ class LiveHudOverlay(
         imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
     }
     private val sendButton = TextView(context).apply {
-        text = "ENVIAR"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(dp(10), dp(8), dp(10), dp(8))
-        background = panelBackground(0xFF394352.toInt(), 0xFF657080.toInt(), 18)
+        text = "➤"; textSize = 21f; typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xFF394352.toInt())
+        }
+        contentDescription = "Enviar mensagem"
+        isClickable = true
+        isFocusable = true
+    }
+    private val composerRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(7), 0, 0)
+    }
+    private val chatHeader = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
     }
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
@@ -165,8 +180,15 @@ class LiveHudOverlay(
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
         messagesScroll.addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
-        chatRoot.addView(chatTitle)
+        chatHeader.addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        chatHeader.addView(closeChat, LinearLayout.LayoutParams(dp(32), dp(28)))
+        composerRow.addView(composer, LinearLayout.LayoutParams(0, dp(40), 1f))
+        composerRow.addView(sendButton, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+            marginStart = dp(7)
+        })
+        chatRoot.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(28)))
         chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(96)))
+        chatRoot.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
         chatRoot.visibility = View.GONE
         chatToggle.setOnTouchListener { view, event -> handleChatButtonTouch(view, event) }
         closeChat.setOnClickListener { setChatVisible(false) }
