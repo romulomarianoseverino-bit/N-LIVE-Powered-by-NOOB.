@@ -137,7 +137,7 @@ class LiveHudOverlay(
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(12); title = "N LIVE status HUD"
     }
-    private val chatButtonParams = overlayParams(dp(48), dp(48)).apply {
+    private val chatButtonParams = overlayParams(dp(68), dp(54)).apply {
         gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(72); title = "N LIVE chat button"
     }
     private val chatParams = overlayParams(minOf((context.resources.displayMetrics.widthPixels * 0.72f).toInt(), dp(300)).coerceAtLeast(dp(190)), WindowManager.LayoutParams.WRAP_CONTENT).apply {
