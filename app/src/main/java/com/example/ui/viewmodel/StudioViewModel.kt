@@ -555,6 +555,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun sendChatReply(text: String) {
         viewModelScope.launch {
+            postFeedback("Enviando mensagem para o YouTube…")
             val active = _activeSession.value
             if (active == null || active.activeLiveChatId.isNullOrBlank()) {
                 postFeedback("Nenhuma transmissão YouTube com chat ativo conectada.")
