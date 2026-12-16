@@ -90,7 +90,7 @@ class LiveHudOverlay(
         background = panelBackground(0xFF394352.toInt(), 0xFF657080.toInt(), 18)
     }
     private val hudParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(12); title = "N LIVE status HUD"
+        gravity = Gravity.TOP or Gravity.START; x = dp(40); y = dp(12); title = "N LIVE status HUD"
     }
     private val chatParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.BOTTOM or Gravity.START; x = dp(12); y = dp(92); title = "N LIVE live chat"
@@ -124,13 +124,18 @@ class LiveHudOverlay(
             setChatVisible(!chatVisible)
             if (chatVisible) openComposer()
         }
-        chatRoot.setOnClickListener {
-            if (chatVisible) {
+        messagesBox.setOnTouchListener { _, event ->
+            val handled = handleDrag(event, chatParams, chatRoot)
+            if (event.actionMasked == MotionEvent.ACTION_UP && !dragging && chatVisible) {
                 if (composerRow.visibility == View.VISIBLE) {
                     composerRow.visibility = View.GONE
                     setComposerFocus(false)
                 } else openComposer()
             }
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                dragging = false
+            }
+            handled
         }
         closeChat.setOnClickListener { setChatVisible(false) }
         sendButton.setOnClickListener { sendCurrentMessage() }
