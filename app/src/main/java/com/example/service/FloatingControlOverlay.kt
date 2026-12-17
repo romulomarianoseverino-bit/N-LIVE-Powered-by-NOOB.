@@ -286,7 +286,8 @@ class FloatingControlOverlay(
     private enum class Page { CLOSED, MAIN, SETTINGS }
     private var page = Page.CLOSED
     private var attached = false
-    private var dockedToRight = false
+    private enum class DockEdge { LEFT, RIGHT, TOP, BOTTOM }
+    private var dockEdge = DockEdge.LEFT
     private var liveStartedAtElapsed: Long? = null
     private var recordingStartedAtElapsed: Long? = null
 
@@ -578,37 +579,48 @@ class FloatingControlOverlay(
             expandedTopRow.removeAllViews()
             expandedBottomRow.removeAllViews()
             if (page == Page.CLOSED) {
+                toolbar.orientation = LinearLayout.VERTICAL
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
                 expandedBottomRow.visibility = View.GONE
-                val screenWidth = context.resources.displayMetrics.widthPixels
-                params.x = if (dockedToRight) (screenWidth - bubbleSize).coerceAtLeast(0) else 0
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             } else if (page == Page.MAIN) {
                 toolbar.background = null
-                toolbar.setPadding(0, dp(4), 0, dp(4))
-                expandedBottomRow.visibility = View.GONE
-                val actionSize = dp(46)
-                fun addEdgeAction(button: View, alignEnd: Boolean) {
-                    val line = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = if (alignEnd) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.START or Gravity.CENTER_VERTICAL
-                        layoutParams = LinearLayout.LayoutParams(dp(112), actionSize).apply {
-                            topMargin = dp(4)
-                            bottomMargin = dp(4)
-                        }
-                    }
-                    line.addView(button, LinearLayout.LayoutParams(actionSize, actionSize))
-                    toolbar.addView(line)
+                toolbar.setPadding(dp(3), dp(3), dp(3), dp(3))
+                val actionSize = dp(52)
+                fun addAction(row: LinearLayout, button: View) {
+                    row.addView(button, LinearLayout.LayoutParams(actionSize, actionSize).apply {
+                        setMargins(dp(4), dp(4), dp(4), dp(4))
+                    })
                 }
-                addEdgeAction(quickPauseButton, dockedToRight)
-                addEdgeAction(quickToolsButton, !dockedToRight)
-                addEdgeAction(profileBubble, dockedToRight)
-                addEdgeAction(quickBrushButton, !dockedToRight)
-                addEdgeAction(quickSettingsButton, dockedToRight)
+                if (dockEdge == DockEdge.TOP || dockEdge == DockEdge.BOTTOM) {
+                    toolbar.orientation = LinearLayout.VERTICAL
+                    expandedTopRow.visibility = View.VISIBLE
+                    expandedBottomRow.visibility = View.VISIBLE
+                    addAction(expandedTopRow, quickPauseButton)
+                    addAction(expandedTopRow, profileBubble)
+                    addAction(expandedTopRow, quickToolsButton)
+                    addAction(expandedBottomRow, quickStopButton)
+                    addAction(expandedBottomRow, quickBrushButton)
+                    addAction(expandedBottomRow, quickSettingsButton)
+                    toolbar.addView(expandedTopRow)
+                    toolbar.addView(expandedBottomRow)
+                } else {
+                    toolbar.orientation = LinearLayout.VERTICAL
+                    expandedTopRow.visibility = View.GONE
+                    expandedBottomRow.visibility = View.GONE
+                    listOf(quickPauseButton, quickToolsButton, profileBubble, quickStopButton, quickBrushButton, quickSettingsButton)
+                        .forEach { button ->
+                            toolbar.addView(button, LinearLayout.LayoutParams(actionSize, actionSize).apply {
+                                setMargins(dp(4), dp(4), dp(4), dp(4))
+                            })
+                        }
+                }
             } else {
+                toolbar.orientation = LinearLayout.VERTICAL
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
+                expandedTopRow.visibility = View.GONE
                 expandedBottomRow.visibility = View.GONE
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             }
@@ -779,7 +791,10 @@ class FloatingControlOverlay(
         diagnosticsStatus.text = diagnosticsSummaryProvider()
         liveDot.text = if (streaming) "●" else if (connecting) "◌" else "○"
         liveLabel.text = if (streaming) "AO VIVO" else if (connecting) "CONECTANDO" else "N LIVE"
-        bubbleStopButton.visibility = if (streaming || connecting) View.VISIBLE else View.GONE
+        // Encerrar fica como botão próprio no conjunto expandido, nunca sobre a logo.
+        bubbleStopButton.visibility = View.GONE
+        quickStopButton.isEnabled = streaming || connecting
+        quickStopButton.alpha = if (quickStopButton.isEnabled) 1f else 0.45f
         liveDot.setTextColor(
             if (streaming) 0xFFFF4351.toInt()
             else if (connecting) 0xFFFFA726.toInt()
@@ -809,8 +824,7 @@ class FloatingControlOverlay(
                 dragInitialX = params.x
                 dragInitialY = params.y
                 bubbleMoved = false
-                bubbleStopTap = bubbleStopButton.visibility == View.VISIBLE &&
-                    event.x >= view.width - dp(20) && event.y <= dp(20)
+                bubbleStopTap = false
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -851,8 +865,22 @@ class FloatingControlOverlay(
         if (!attached || page != Page.CLOSED) return
         val metrics = context.resources.displayMetrics
         val maxX = (metrics.widthPixels - bubbleSize).coerceAtLeast(0)
-        dockedToRight = params.x + bubbleSize / 2 >= metrics.widthPixels / 2
-        params.x = if (dockedToRight) maxX else 0
+        val maxY = (metrics.heightPixels - bubbleSize).coerceAtLeast(0)
+        val centerX = params.x + bubbleSize / 2
+        val centerY = params.y + bubbleSize / 2
+        val distances = mapOf(
+            DockEdge.LEFT to centerX,
+            DockEdge.RIGHT to metrics.widthPixels - centerX,
+            DockEdge.TOP to centerY,
+            DockEdge.BOTTOM to metrics.heightPixels - centerY
+        )
+        dockEdge = distances.minByOrNull { it.value }?.key ?: DockEdge.LEFT
+        when (dockEdge) {
+            DockEdge.LEFT -> params.x = 0
+            DockEdge.RIGHT -> params.x = maxX
+            DockEdge.TOP -> params.y = 0
+            DockEdge.BOTTOM -> params.y = maxY
+        }
         keepWindowOnScreen()
     }
 
@@ -866,6 +894,18 @@ class FloatingControlOverlay(
         val metrics = context.resources.displayMetrics
         val maxX = (metrics.widthPixels - root.width).coerceAtLeast(0)
         val maxY = (metrics.heightPixels - root.height).coerceAtLeast(0)
+        when (dockEdge) {
+            DockEdge.LEFT -> params.x = 0
+            DockEdge.RIGHT -> params.x = maxX
+            DockEdge.TOP -> {
+                params.x = if (page == Page.MAIN) ((metrics.widthPixels - root.width) / 2).coerceAtLeast(0) else params.x.coerceIn(0, maxX)
+                params.y = 0
+            }
+            DockEdge.BOTTOM -> {
+                params.x = if (page == Page.MAIN) ((metrics.widthPixels - root.width) / 2).coerceAtLeast(0) else params.x.coerceIn(0, maxX)
+                params.y = maxY
+            }
+        }
         params.x = params.x.coerceIn(0, maxX)
         params.y = params.y.coerceIn(0, maxY)
         runCatching { windowManager.updateViewLayout(root, params) }
