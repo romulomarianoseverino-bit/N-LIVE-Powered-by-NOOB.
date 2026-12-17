@@ -13,7 +13,6 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -575,10 +574,6 @@ class FloatingControlOverlay(
             page = next
             panel.visibility = View.GONE
             settingsScroll.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
-            // Detach the bubble from its previous row before rebuilding the toolbar.
-            // Otherwise switching panels can throw "child already has a parent"
-            // and leave the floating bubble invisible.
-            (profileBubble.parent as? ViewGroup)?.removeView(profileBubble)
             toolbar.removeAllViews()
             expandedTopRow.removeAllViews()
             expandedBottomRow.removeAllViews()
@@ -586,7 +581,8 @@ class FloatingControlOverlay(
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
                 expandedBottomRow.visibility = View.GONE
-                // Preserve the last docked position on any of the four screen edges.
+                val screenWidth = context.resources.displayMetrics.widthPixels
+                params.x = if (dockedToRight) (screenWidth - bubbleSize).coerceAtLeast(0) else 0
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             } else if (page == Page.MAIN) {
                 toolbar.background = null
@@ -628,7 +624,6 @@ class FloatingControlOverlay(
             runCatching {
                 settingsScroll.visibility = View.GONE
                 panel.visibility = View.GONE
-                (profileBubble.parent as? ViewGroup)?.removeView(profileBubble)
                 toolbar.removeAllViews()
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
                 if (attached) root.post { keepWindowOnScreen() }
@@ -840,16 +835,14 @@ class FloatingControlOverlay(
                     refresh()
                 } else {
                     view.performClick()
-                    showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED)
+                    // A second tap on the bubble must never close the controls
+                    // or affect the active live/recording. Close only with X.
+                    if (page == Page.CLOSED) showPage(Page.MAIN)
                 }
                 bubbleStopTap = false
                 return true
             }
-            MotionEvent.ACTION_CANCEL -> {
-                bubbleMoved = false
-                bubbleStopTap = false
-                return true
-            }
+            MotionEvent.ACTION_CANCEL -> return true
         }
         return true
     }
@@ -858,35 +851,8 @@ class FloatingControlOverlay(
         if (!attached || page != Page.CLOSED) return
         val metrics = context.resources.displayMetrics
         val maxX = (metrics.widthPixels - bubbleSize).coerceAtLeast(0)
-        val maxY = (metrics.heightPixels - bubbleSize).coerceAtLeast(0)
-        val x = params.x.coerceIn(0, maxX)
-        val y = params.y.coerceIn(0, maxY)
-
-        // Snap to the nearest of the four screen edges, preserving the position
-        // along that edge.
-        val distances = listOf(x, maxX - x, y, maxY - y)
-        when (distances.indices.minByOrNull { distances[it] } ?: 0) {
-            0 -> {
-                params.x = 0
-                params.y = y
-                dockedToRight = false
-            }
-            1 -> {
-                params.x = maxX
-                params.y = y
-                dockedToRight = true
-            }
-            2 -> {
-                params.x = x
-                params.y = 0
-                dockedToRight = x + bubbleSize / 2 >= metrics.widthPixels / 2
-            }
-            else -> {
-                params.x = x
-                params.y = maxY
-                dockedToRight = x + bubbleSize / 2 >= metrics.widthPixels / 2
-            }
-        }
+        dockedToRight = params.x + bubbleSize / 2 >= metrics.widthPixels / 2
+        params.x = if (dockedToRight) maxX else 0
         keepWindowOnScreen()
     }
 
