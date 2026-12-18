@@ -606,7 +606,7 @@ class FloatingControlOverlay(
                         setMargins(dp(3), dp(3), dp(3), dp(3))
                     })
                 }
-                if (dockEdge == DockEdge.TOP || dockEdge == DockEdge.BOTTOM) {
+                if (dockEdge == DockEdge.TOP) {
                     // Na parte superior/inferior: composição horizontal da referência,
                     // com pausa + avatar + chave/ferramentas na primeira fileira.
                     toolbar.orientation = LinearLayout.VERTICAL
