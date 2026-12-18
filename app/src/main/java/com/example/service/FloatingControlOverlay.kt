@@ -837,6 +837,7 @@ class FloatingControlOverlay(
     private var dragInitialY = 0
     private var bubbleMoved = false
     private var bubbleStopTap = false
+    private var bubbleDragging = false
 
     private fun handleBubbleTouch(view: View, event: MotionEvent): Boolean {
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -847,6 +848,7 @@ class FloatingControlOverlay(
                 dragInitialX = params.x
                 dragInitialY = params.y
                 bubbleMoved = false
+                bubbleDragging = false
                 bubbleStopTap = false
                 return true
             }
@@ -857,6 +859,7 @@ class FloatingControlOverlay(
                     bubbleMoved = true
                 }
                 if (bubbleMoved) {
+                    bubbleDragging = true
                     bubbleStopTap = false
                     params.x = dragInitialX + dx
                     params.y = dragInitialY + dy
@@ -866,6 +869,7 @@ class FloatingControlOverlay(
             }
             MotionEvent.ACTION_UP -> {
                 if (bubbleMoved) {
+                    bubbleDragging = false
                     dockBubbleToNearestEdge()
                 } else if (bubbleStopTap) {
                     onStopLive()
@@ -876,10 +880,15 @@ class FloatingControlOverlay(
                     // or affect the active live/recording. Close only with X.
                     if (page == Page.CLOSED) showPage(Page.MAIN)
                 }
+                bubbleDragging = false
                 bubbleStopTap = false
                 return true
             }
-            MotionEvent.ACTION_CANCEL -> return true
+            MotionEvent.ACTION_CANCEL -> {
+                bubbleDragging = false
+                if (bubbleMoved) dockBubbleToNearestEdge()
+                return true
+            }
         }
         return true
     }
@@ -917,16 +926,20 @@ class FloatingControlOverlay(
         val metrics = context.resources.displayMetrics
         val maxX = (metrics.widthPixels - root.width).coerceAtLeast(0)
         val maxY = (metrics.heightPixels - root.height).coerceAtLeast(0)
-        when (dockEdge) {
-            DockEdge.LEFT -> params.x = 0
-            DockEdge.RIGHT -> params.x = maxX
-            DockEdge.TOP -> {
-                params.x = if (page == Page.MAIN) ((metrics.widthPixels - root.width) / 2).coerceAtLeast(0) else params.x.coerceIn(0, maxX)
-                params.y = 0
-            }
-            DockEdge.BOTTOM -> {
-                params.x = if (page == Page.MAIN) ((metrics.widthPixels - root.width) / 2).coerceAtLeast(0) else params.x.coerceIn(0, maxX)
-                params.y = maxY
+        // While the finger is moving, clamp only to the screen. Applying the
+        // previous dock edge here snaps the bubble back and makes dragging impossible.
+        if (!bubbleDragging) {
+            when (dockEdge) {
+                DockEdge.LEFT -> params.x = 0
+                DockEdge.RIGHT -> params.x = maxX
+                DockEdge.TOP -> {
+                    params.x = if (page == Page.MAIN) ((metrics.widthPixels - root.width) / 2).coerceAtLeast(0) else params.x.coerceIn(0, maxX)
+                    params.y = 0
+                }
+                DockEdge.BOTTOM -> {
+                    params.x = if (page == Page.MAIN) ((metrics.widthPixels - root.width) / 2).coerceAtLeast(0) else params.x.coerceIn(0, maxX)
+                    params.y = maxY
+                }
             }
         }
         params.x = params.x.coerceIn(0, maxX)
