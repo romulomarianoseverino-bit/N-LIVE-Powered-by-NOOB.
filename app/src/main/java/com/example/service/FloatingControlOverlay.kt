@@ -624,7 +624,7 @@ class FloatingControlOverlay(
                 } else {
                     // Nas laterais/cantos: controles em duas colunas ao redor do avatar.
                     toolbar.orientation = LinearLayout.VERTICAL
-                    expandedTopRow.visibility = View.GONE
+                    expandedTopRow.visibility = View.VISIBLE
                     expandedBottomRow.visibility = View.GONE
                     sideMiddleRow.visibility = View.VISIBLE
                     sideBottomRow.visibility = View.VISIBLE
