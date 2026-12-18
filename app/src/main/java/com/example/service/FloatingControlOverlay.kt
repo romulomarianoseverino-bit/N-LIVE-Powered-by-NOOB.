@@ -587,35 +587,25 @@ class FloatingControlOverlay(
             } else if (page == Page.MAIN) {
                 toolbar.background = null
                 toolbar.setPadding(dp(3), dp(3), dp(3), dp(3))
-                val actionSize = dp(52)
+                // Mesmo desenho em duas fileiras em qualquer borda; somente o
+                // tamanho dos círculos é compacto, conforme a referência dos cantos.
+                val actionSize = dp(42)
                 fun addAction(row: LinearLayout, button: View) {
                     row.addView(button, LinearLayout.LayoutParams(actionSize, actionSize).apply {
-                        setMargins(dp(4), dp(4), dp(4), dp(4))
+                        setMargins(dp(3), dp(3), dp(3), dp(3))
                     })
                 }
-                if (dockEdge == DockEdge.TOP || dockEdge == DockEdge.BOTTOM) {
-                    toolbar.orientation = LinearLayout.VERTICAL
-                    expandedTopRow.visibility = View.VISIBLE
-                    expandedBottomRow.visibility = View.VISIBLE
-                    addAction(expandedTopRow, quickPauseButton)
-                    addAction(expandedTopRow, profileBubble)
-                    addAction(expandedTopRow, quickToolsButton)
-                    addAction(expandedBottomRow, quickStopButton)
-                    addAction(expandedBottomRow, quickBrushButton)
-                    addAction(expandedBottomRow, quickSettingsButton)
-                    toolbar.addView(expandedTopRow)
-                    toolbar.addView(expandedBottomRow)
-                } else {
-                    toolbar.orientation = LinearLayout.VERTICAL
-                    expandedTopRow.visibility = View.GONE
-                    expandedBottomRow.visibility = View.GONE
-                    listOf(quickPauseButton, quickToolsButton, profileBubble, quickStopButton, quickBrushButton, quickSettingsButton)
-                        .forEach { button ->
-                            toolbar.addView(button, LinearLayout.LayoutParams(actionSize, actionSize).apply {
-                                setMargins(dp(4), dp(4), dp(4), dp(4))
-                            })
-                        }
-                }
+                toolbar.orientation = LinearLayout.VERTICAL
+                expandedTopRow.visibility = View.VISIBLE
+                expandedBottomRow.visibility = View.VISIBLE
+                addAction(expandedTopRow, quickPauseButton)
+                addAction(expandedTopRow, profileBubble)
+                addAction(expandedTopRow, quickToolsButton)
+                addAction(expandedBottomRow, quickStopButton)
+                addAction(expandedBottomRow, quickBrushButton)
+                addAction(expandedBottomRow, quickSettingsButton)
+                toolbar.addView(expandedTopRow)
+                toolbar.addView(expandedBottomRow)
             } else {
                 toolbar.orientation = LinearLayout.VERTICAL
                 toolbar.background = null
