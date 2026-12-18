@@ -83,6 +83,16 @@ class FloatingControlOverlay(
         gravity = Gravity.CENTER
         visibility = View.GONE
     }
+    private val sideMiddleRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+    }
+    private val sideBottomRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+    }
 
     private val liveDot = TextView(context).apply {
         text = "●"
@@ -269,7 +279,6 @@ class FloatingControlOverlay(
         setTextColor(0xFFFF4351.toInt())
     }
     private val quickBrushButton = quickCircleButton("⌂", "Recolher controles flutuantes")
-    private val quickSettingsButton = quickCircleButton("⚙", "Abrir configurações")
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -473,7 +482,7 @@ class FloatingControlOverlay(
         }
         quickStopButton.setOnClickListener { onStopLive() }
         quickBrushButton.setOnClickListener { showPage(Page.CLOSED) }
-        quickSettingsButton.setOnClickListener { showPage(Page.SETTINGS) }
+        // A chave/ferramentas é o único atalho de configurações no conjunto flutuante.
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         recordButton.setOnClickListener {
             onStartRecording()
@@ -578,40 +587,64 @@ class FloatingControlOverlay(
             toolbar.removeAllViews()
             expandedTopRow.removeAllViews()
             expandedBottomRow.removeAllViews()
+            sideMiddleRow.removeAllViews()
+            sideBottomRow.removeAllViews()
             if (page == Page.CLOSED) {
                 toolbar.orientation = LinearLayout.VERTICAL
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
                 expandedBottomRow.visibility = View.GONE
+                sideMiddleRow.visibility = View.GONE
+                sideBottomRow.visibility = View.GONE
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             } else if (page == Page.MAIN) {
                 toolbar.background = null
                 toolbar.setPadding(dp(3), dp(3), dp(3), dp(3))
-                // Mesmo desenho em duas fileiras em qualquer borda; somente o
-                // tamanho dos círculos é compacto, conforme a referência dos cantos.
                 val actionSize = dp(42)
                 fun addAction(row: LinearLayout, button: View) {
                     row.addView(button, LinearLayout.LayoutParams(actionSize, actionSize).apply {
                         setMargins(dp(3), dp(3), dp(3), dp(3))
                     })
                 }
-                toolbar.orientation = LinearLayout.VERTICAL
-                expandedTopRow.visibility = View.VISIBLE
-                expandedBottomRow.visibility = View.VISIBLE
-                addAction(expandedTopRow, quickPauseButton)
-                addAction(expandedTopRow, profileBubble)
-                addAction(expandedTopRow, quickToolsButton)
-                addAction(expandedBottomRow, quickStopButton)
-                addAction(expandedBottomRow, quickBrushButton)
-                addAction(expandedBottomRow, quickSettingsButton)
-                toolbar.addView(expandedTopRow)
-                toolbar.addView(expandedBottomRow)
+                if (dockEdge == DockEdge.TOP || dockEdge == DockEdge.BOTTOM) {
+                    // Na parte superior/inferior: composição horizontal da referência,
+                    // com pausa + avatar + chave/ferramentas na primeira fileira.
+                    toolbar.orientation = LinearLayout.VERTICAL
+                    expandedTopRow.visibility = View.VISIBLE
+                    expandedBottomRow.visibility = View.VISIBLE
+                    sideMiddleRow.visibility = View.GONE
+                    sideBottomRow.visibility = View.GONE
+                    addAction(expandedTopRow, quickPauseButton)
+                    addAction(expandedTopRow, profileBubble)
+                    addAction(expandedTopRow, quickToolsButton)
+                    addAction(expandedBottomRow, quickStopButton)
+                    addAction(expandedBottomRow, quickBrushButton)
+                    toolbar.addView(expandedTopRow)
+                    toolbar.addView(expandedBottomRow)
+                } else {
+                    // Nas laterais/cantos: controles em duas colunas ao redor do avatar.
+                    toolbar.orientation = LinearLayout.VERTICAL
+                    expandedTopRow.visibility = View.GONE
+                    expandedBottomRow.visibility = View.GONE
+                    sideMiddleRow.visibility = View.VISIBLE
+                    sideBottomRow.visibility = View.VISIBLE
+                    addAction(sideMiddleRow, profileBubble)
+                    addAction(sideMiddleRow, quickBrushButton)
+                    addAction(expandedTopRow, quickPauseButton)
+                    addAction(expandedTopRow, quickToolsButton)
+                    addAction(sideBottomRow, quickStopButton)
+                    toolbar.addView(expandedTopRow)
+                    toolbar.addView(sideMiddleRow)
+                    toolbar.addView(sideBottomRow)
+                }
             } else {
                 toolbar.orientation = LinearLayout.VERTICAL
                 toolbar.background = null
                 toolbar.setPadding(0, 0, 0, 0)
                 expandedTopRow.visibility = View.GONE
                 expandedBottomRow.visibility = View.GONE
+                sideMiddleRow.visibility = View.GONE
+                sideBottomRow.visibility = View.GONE
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             }
             if (attached) root.post { keepWindowOnScreen() }
