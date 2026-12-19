@@ -278,7 +278,7 @@ class FloatingControlOverlay(
     private val quickStopButton = quickCircleButton("■", "Encerrar transmissão").apply {
         setTextColor(0xFFFF4351.toInt())
     }
-    private val quickBrushButton = quickCircleButton("⌂", "Recolher controles flutuantes")
+    private val quickPrintButton = quickCircleButton("▣", "Captura de tela")
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -357,7 +357,7 @@ class FloatingControlOverlay(
         }
         toolsRow.addView(toolTile("▣", "Captura de tela", true, null), LinearLayout.LayoutParams(0, -2, 1f))
         toolsRow.addView(toolTile("◎", "Câmera Facial", false, null), LinearLayout.LayoutParams(0, -2, 1f))
-        toolsRow.addView(toolTile("✎", "Escova", false, null), LinearLayout.LayoutParams(0, -2, 1f))
+        // Escova removida: substituída pela ação de captura de tela.
         settingsPanel.addView(toolsRow)
 
         val controlsCard = LinearLayout(context).apply {
@@ -481,7 +481,7 @@ class FloatingControlOverlay(
             showPage(Page.SETTINGS)
         }
         quickStopButton.setOnClickListener { onStopLive() }
-        quickBrushButton.setOnClickListener { showPage(Page.CLOSED) }
+        quickPrintButton.setOnClickListener { Toast.makeText(context, "Captura de tela ainda não está conectada ao serviço de captura.", Toast.LENGTH_LONG).show() }
         // A chave/ferramentas é o único atalho de configurações no conjunto flutuante.
         settingsButton.setOnClickListener { showPage(Page.SETTINGS) }
         recordButton.setOnClickListener {
@@ -618,7 +618,7 @@ class FloatingControlOverlay(
                     addAction(expandedTopRow, profileBubble)
                     addAction(expandedTopRow, quickToolsButton)
                     addAction(expandedBottomRow, quickStopButton)
-                    addAction(expandedBottomRow, quickBrushButton)
+                    addAction(expandedBottomRow, quickPrintButton)
                     toolbar.addView(expandedTopRow)
                     toolbar.addView(expandedBottomRow)
                 } else {
@@ -629,7 +629,6 @@ class FloatingControlOverlay(
                     sideMiddleRow.visibility = View.VISIBLE
                     sideBottomRow.visibility = View.VISIBLE
                     addAction(sideMiddleRow, profileBubble)
-                    addAction(sideMiddleRow, quickBrushButton)
                     addAction(expandedTopRow, quickPauseButton)
                     addAction(expandedTopRow, quickToolsButton)
                     addAction(sideBottomRow, quickStopButton)
