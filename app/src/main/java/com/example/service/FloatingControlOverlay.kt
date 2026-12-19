@@ -608,36 +608,21 @@ class FloatingControlOverlay(
                         setMargins(dp(3), dp(3), dp(3), dp(3))
                     })
                 }
-                if (dockEdge == DockEdge.TOP) {
-                    // Na parte superior/inferior: composição horizontal da referência,
-                    // com pausa + avatar + chave/ferramentas na primeira fileira.
-                    toolbar.orientation = LinearLayout.VERTICAL
-                    expandedTopRow.visibility = View.VISIBLE
-                    expandedBottomRow.visibility = View.VISIBLE
-                    sideMiddleRow.visibility = View.GONE
-                    sideBottomRow.visibility = View.GONE
-                    addAction(expandedTopRow, quickPauseButton)
-                    addAction(expandedTopRow, profileBubble)
-                    addAction(expandedTopRow, quickToolsButton)
-                    addAction(expandedBottomRow, quickStopButton)
-                    addAction(expandedBottomRow, quickPrintButton)
-                    toolbar.addView(expandedTopRow)
-                    toolbar.addView(expandedBottomRow)
-                } else {
-                    // Nas laterais/cantos: controles em duas colunas ao redor do avatar.
-                    toolbar.orientation = LinearLayout.VERTICAL
-                    expandedTopRow.visibility = View.VISIBLE
-                    expandedBottomRow.visibility = View.GONE
-                    sideMiddleRow.visibility = View.VISIBLE
-                    sideBottomRow.visibility = View.VISIBLE
-                    addAction(sideMiddleRow, profileBubble)
-                    addAction(expandedTopRow, quickPauseButton)
-                    addAction(expandedTopRow, quickToolsButton)
-                    addAction(sideBottomRow, quickStopButton)
-                    toolbar.addView(expandedTopRow)
-                    toolbar.addView(sideMiddleRow)
-                    toolbar.addView(sideBottomRow)
-                }
+                // Mesma composição da referência também nas laterais e cantos:
+                // pausa + avatar + ferramentas na primeira fileira;
+                // parar + captura de tela na segunda. Sem botão de casinha.
+                toolbar.orientation = LinearLayout.VERTICAL
+                expandedTopRow.visibility = View.VISIBLE
+                expandedBottomRow.visibility = View.VISIBLE
+                sideMiddleRow.visibility = View.GONE
+                sideBottomRow.visibility = View.GONE
+                addAction(expandedTopRow, quickPauseButton)
+                addAction(expandedTopRow, profileBubble)
+                addAction(expandedTopRow, quickToolsButton)
+                addAction(expandedBottomRow, quickStopButton)
+                addAction(expandedBottomRow, quickPrintButton)
+                toolbar.addView(expandedTopRow)
+                toolbar.addView(expandedBottomRow)
             } else {
                 toolbar.orientation = LinearLayout.VERTICAL
                 toolbar.background = null
