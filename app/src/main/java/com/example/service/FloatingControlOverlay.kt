@@ -467,7 +467,9 @@ class FloatingControlOverlay(
         profileBubble.setOnTouchListener { view, event ->
             handleBubbleTouch(view, event)
         }
-        toolbar.setOnClickListener { showPage(if (page == Page.CLOSED) Page.MAIN else Page.CLOSED) }
+        toolbar.setOnClickListener {
+            if (page == Page.CLOSED) showPage(Page.MAIN) else showPage(Page.CLOSED)
+        }
         quickPauseButton.setOnClickListener {
             val (recording, paused, streaming) = stateProvider()
             when {
@@ -875,9 +877,13 @@ class FloatingControlOverlay(
                     refresh()
                 } else {
                     view.performClick()
-                    // A second tap on the bubble must never close the controls
-                    // or affect the active live/recording. Close only with X.
-                    if (page == Page.CLOSED) showPage(Page.MAIN)
+                    // Tap on the avatar toggles the quick controls only.
+                    // It never invokes pause/stop or changes the live session.
+                    when (page) {
+                        Page.CLOSED -> showPage(Page.MAIN)
+                        Page.MAIN -> showPage(Page.CLOSED)
+                        Page.SETTINGS -> showPage(Page.CLOSED)
+                    }
                 }
                 bubbleDragging = false
                 bubbleStopTap = false
