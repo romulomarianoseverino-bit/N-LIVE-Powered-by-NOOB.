@@ -88,6 +88,11 @@ class FloatingControlOverlay(
         gravity = Gravity.CENTER
         visibility = View.GONE
     }
+    private val sideCenterRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+    }
     private val sideBottomRow = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
@@ -590,6 +595,7 @@ class FloatingControlOverlay(
             expandedTopRow.removeAllViews()
             expandedBottomRow.removeAllViews()
             sideMiddleRow.removeAllViews()
+            sideCenterRow.removeAllViews()
             sideBottomRow.removeAllViews()
             if (page == Page.CLOSED) {
                 toolbar.orientation = LinearLayout.VERTICAL
@@ -597,6 +603,7 @@ class FloatingControlOverlay(
                 toolbar.setPadding(0, 0, 0, 0)
                 expandedBottomRow.visibility = View.GONE
                 sideMiddleRow.visibility = View.GONE
+                sideCenterRow.visibility = View.GONE
                 sideBottomRow.visibility = View.GONE
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             } else if (page == Page.MAIN) {
@@ -608,21 +615,49 @@ class FloatingControlOverlay(
                         setMargins(dp(3), dp(3), dp(3), dp(3))
                     })
                 }
-                // Mesma composição da referência também nas laterais e cantos:
-                // pausa + avatar + ferramentas na primeira fileira;
-                // parar + captura de tela na segunda. Sem botão de casinha.
+                fun addSpacer(row: LinearLayout) {
+                    row.addView(View(context), LinearLayout.LayoutParams(actionSize, actionSize).apply {
+                        setMargins(dp(3), dp(3), dp(3), dp(3))
+                    })
+                }
                 toolbar.orientation = LinearLayout.VERTICAL
-                expandedTopRow.visibility = View.VISIBLE
-                expandedBottomRow.visibility = View.VISIBLE
-                sideMiddleRow.visibility = View.GONE
-                sideBottomRow.visibility = View.GONE
-                addAction(expandedTopRow, quickPauseButton)
-                addAction(expandedTopRow, profileBubble)
-                addAction(expandedTopRow, quickToolsButton)
-                addAction(expandedBottomRow, quickStopButton)
-                addAction(expandedBottomRow, quickPrintButton)
-                toolbar.addView(expandedTopRow)
-                toolbar.addView(expandedBottomRow)
+                if (dockEdge == DockEdge.LEFT || dockEdge == DockEdge.RIGHT) {
+                    // Nas laterais e nos cantos, reproduz o arranjo em cruz da
+                    // referência: pausa acima à esquerda, ferramentas acima à
+                    // direita, avatar no centro e parar/print na linha inferior.
+                    expandedTopRow.visibility = View.GONE
+                    expandedBottomRow.visibility = View.GONE
+                    sideMiddleRow.visibility = View.VISIBLE
+                    sideCenterRow.visibility = View.VISIBLE
+                    sideBottomRow.visibility = View.VISIBLE
+                    addAction(sideMiddleRow, quickPauseButton)
+                    addSpacer(sideMiddleRow)
+                    addAction(sideMiddleRow, quickToolsButton)
+                    addSpacer(sideCenterRow)
+                    addAction(sideCenterRow, profileBubble)
+                    addSpacer(sideCenterRow)
+                    addAction(sideBottomRow, quickStopButton)
+                    addSpacer(sideBottomRow)
+                    addAction(sideBottomRow, quickPrintButton)
+                    toolbar.addView(sideMiddleRow)
+                    toolbar.addView(sideCenterRow)
+                    toolbar.addView(sideBottomRow)
+                } else {
+                    // Na borda superior/inferior, mantém a composição horizontal
+                    // aprovada: pausa, avatar e ferramentas; parar e print abaixo.
+                    expandedTopRow.visibility = View.VISIBLE
+                    expandedBottomRow.visibility = View.VISIBLE
+                    sideMiddleRow.visibility = View.GONE
+                    sideCenterRow.visibility = View.GONE
+                    sideBottomRow.visibility = View.GONE
+                    addAction(expandedTopRow, quickPauseButton)
+                    addAction(expandedTopRow, profileBubble)
+                    addAction(expandedTopRow, quickToolsButton)
+                    addAction(expandedBottomRow, quickStopButton)
+                    addAction(expandedBottomRow, quickPrintButton)
+                    toolbar.addView(expandedTopRow)
+                    toolbar.addView(expandedBottomRow)
+                }
             } else {
                 toolbar.orientation = LinearLayout.VERTICAL
                 toolbar.background = null
@@ -630,6 +665,7 @@ class FloatingControlOverlay(
                 expandedTopRow.visibility = View.GONE
                 expandedBottomRow.visibility = View.GONE
                 sideMiddleRow.visibility = View.GONE
+                sideCenterRow.visibility = View.GONE
                 sideBottomRow.visibility = View.GONE
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             }
