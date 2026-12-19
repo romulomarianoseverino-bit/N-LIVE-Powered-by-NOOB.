@@ -191,7 +191,7 @@ class LiveHudOverlay(
                 text = android.text.SpannableStringBuilder().apply {
                     val authorStart = length
                     append("@")
-                    append(message.authorName)
+                    append(message.authorName.trim().trimStart('@'))
                     setSpan(android.text.style.ForegroundColorSpan(0xFFFFB45C.toInt()), authorStart, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     setSpan(android.text.style.StyleSpan(Typeface.BOLD), authorStart, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     append(": "); append(message.text)
