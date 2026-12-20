@@ -512,8 +512,8 @@ class StudioRepository(
                     notificationId = item.id.hashCode() and 0x7fffffff
                 )
                 }
-            }.awaitAll()
-        }
+            }
+        }.awaitAll()
 
         val nextDelay = (body.pollingIntervalMillis ?: 5000L).coerceAtLeast(3000L)
         return body.nextPageToken to nextDelay
