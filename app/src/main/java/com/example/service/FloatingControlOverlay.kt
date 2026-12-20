@@ -958,10 +958,26 @@ class FloatingControlOverlay(
         // previous dock edge here snaps the bubble back and makes dragging impossible.
         if (!bubbleDragging) {
             if (page == Page.MAIN) {
-                // Expanded controls always use the supplied reference composition:
-                // pause + avatar + tools on top, stop + screenshot below, centered at the top.
-                params.x = ((metrics.widthPixels - root.width) / 2).coerceAtLeast(0)
-                params.y = 0
+                // Keep the four-button cross attached to the same screen edge as
+                // the compact bubble, so expanding never pushes controls off-screen.
+                when (dockEdge) {
+                    DockEdge.LEFT -> {
+                        params.x = 0
+                        params.y = ((metrics.heightPixels - root.height) / 2).coerceAtLeast(0)
+                    }
+                    DockEdge.RIGHT -> {
+                        params.x = maxX
+                        params.y = ((metrics.heightPixels - root.height) / 2).coerceAtLeast(0)
+                    }
+                    DockEdge.TOP -> {
+                        params.x = ((metrics.widthPixels - root.width) / 2).coerceAtLeast(0)
+                        params.y = 0
+                    }
+                    DockEdge.BOTTOM -> {
+                        params.x = ((metrics.widthPixels - root.width) / 2).coerceAtLeast(0)
+                        params.y = maxY
+                    }
+                }
             } else {
                 when (dockEdge) {
                     DockEdge.LEFT -> params.x = 0
