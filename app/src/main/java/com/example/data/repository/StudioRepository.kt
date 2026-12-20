@@ -44,6 +44,9 @@ import com.example.service.LiveStreamForegroundService
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -419,7 +422,9 @@ class StudioRepository(
 
         val body = resp.body() ?: return null
         val format = runCatching { StreamFormat.valueOf(session.format) }.getOrDefault(StreamFormat.HORIZONTAL_16_9)
-        body.items.forEach { item ->
+        coroutineScope {
+            body.items.map { item ->
+                async {
             val snippet = item.snippet
             val type = snippet?.type.orEmpty()
             val displayText = snippet?.displayMessage
@@ -506,7 +511,8 @@ class StudioRepository(
                         .joinToString(" — "),
                     notificationId = item.id.hashCode() and 0x7fffffff
                 )
-            }
+                }
+            }.awaitAll()
         }
 
         val nextDelay = (body.pollingIntervalMillis ?: 5000L).coerceAtLeast(3000L)
