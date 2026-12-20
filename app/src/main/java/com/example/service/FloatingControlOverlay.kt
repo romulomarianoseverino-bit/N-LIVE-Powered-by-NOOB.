@@ -651,6 +651,18 @@ class FloatingControlOverlay(
                 addAction(expandedBottomRow, quickPrintButton)
                 toolbar.addView(expandedTopRow)
                 toolbar.addView(expandedBottomRow)
+            } else {
+                toolbar.orientation = LinearLayout.VERTICAL
+                toolbar.background = null
+                toolbar.setPadding(0, 0, 0, 0)
+                expandedTopRow.visibility = View.GONE
+                expandedBottomRow.visibility = View.GONE
+                sideMiddleRow.visibility = View.GONE
+                sideCenterRow.visibility = View.GONE
+                sideBottomRow.visibility = View.GONE
+                sideStopRow.visibility = View.GONE
+                sidePrintRow.visibility = View.GONE
+                toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             }
             if (attached) root.post { keepWindowOnScreen() }
             com.example.diagnostics.StartupFailureRecorder.stage("floating_ui_page_open_success page=$next")
