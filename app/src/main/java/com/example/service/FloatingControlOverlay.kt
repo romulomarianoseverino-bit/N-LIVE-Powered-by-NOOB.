@@ -635,64 +635,22 @@ class FloatingControlOverlay(
                     })
                 }
                 toolbar.orientation = LinearLayout.VERTICAL
-                if (dockEdge == DockEdge.LEFT || dockEdge == DockEdge.RIGHT) {
-                    // Nas laterais e nos cantos: somente quatro botões ao redor
-                    // da bolinha, em três linhas como na primeira referência.
-                    // Linha superior: pausa + ferramentas; centro: avatar;
-                    // linha inferior: encerrar + captura de tela.
-                    expandedTopRow.visibility = View.GONE
-                    expandedBottomRow.visibility = View.GONE
-                    sideMiddleRow.visibility = View.VISIBLE
-                    sideCenterRow.visibility = View.VISIBLE
-                    sideBottomRow.visibility = View.VISIBLE
-                    sideStopRow.visibility = View.GONE
-                    sidePrintRow.visibility = View.GONE
-
-                    addAction(sideMiddleRow, quickPauseButton)
-                    addSpacer(sideMiddleRow)
-                    addAction(sideMiddleRow, quickToolsButton)
-
-                    addSpacer(sideCenterRow)
-                    addAction(sideCenterRow, profileBubble)
-                    addSpacer(sideCenterRow)
-
-                    addAction(sideBottomRow, quickStopButton)
-                    addSpacer(sideBottomRow)
-                    addAction(sideBottomRow, quickPrintButton)
-
-                    toolbar.addView(sideMiddleRow)
-                    toolbar.addView(sideCenterRow)
-                    toolbar.addView(sideBottomRow)
-                } else {
-                    // Na borda superior/inferior, mantém a composição horizontal
-                    // aprovada: pausa, avatar e ferramentas; parar e print abaixo.
-                    expandedTopRow.visibility = View.VISIBLE
-                    expandedBottomRow.visibility = View.VISIBLE
-                    sideMiddleRow.visibility = View.GONE
-                    sideCenterRow.visibility = View.GONE
-                    sideBottomRow.visibility = View.GONE
-                    sideStopRow.visibility = View.GONE
-                    sidePrintRow.visibility = View.GONE
-                    addAction(expandedTopRow, quickPauseButton)
-                    addAction(expandedTopRow, profileBubble)
-                    addAction(expandedTopRow, quickToolsButton)
-                    addAction(expandedBottomRow, quickStopButton)
-                    addAction(expandedBottomRow, quickPrintButton)
-                    toolbar.addView(expandedTopRow)
-                    toolbar.addView(expandedBottomRow)
-                }
-            } else {
-                toolbar.orientation = LinearLayout.VERTICAL
-                toolbar.background = null
-                toolbar.setPadding(0, 0, 0, 0)
-                expandedTopRow.visibility = View.GONE
-                expandedBottomRow.visibility = View.GONE
+                // Em qualquer borda ou canto, manter a composição da referência:
+                // pausa + bolinha + ferramentas na linha superior; encerrar + print abaixo.
+                expandedTopRow.visibility = View.VISIBLE
+                expandedBottomRow.visibility = View.VISIBLE
                 sideMiddleRow.visibility = View.GONE
                 sideCenterRow.visibility = View.GONE
                 sideBottomRow.visibility = View.GONE
                 sideStopRow.visibility = View.GONE
                 sidePrintRow.visibility = View.GONE
-                toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+                addAction(expandedTopRow, quickPauseButton)
+                addAction(expandedTopRow, profileBubble)
+                addAction(expandedTopRow, quickToolsButton)
+                addAction(expandedBottomRow, quickStopButton)
+                addAction(expandedBottomRow, quickPrintButton)
+                toolbar.addView(expandedTopRow)
+                toolbar.addView(expandedBottomRow)
             }
             if (attached) root.post { keepWindowOnScreen() }
             com.example.diagnostics.StartupFailureRecorder.stage("floating_ui_page_open_success page=$next")
