@@ -636,40 +636,33 @@ class FloatingControlOverlay(
                 }
                 toolbar.orientation = LinearLayout.VERTICAL
                 if (dockEdge == DockEdge.LEFT || dockEdge == DockEdge.RIGHT) {
-                    // Nas laterais e nos cantos, reproduz o arranjo em cruz da
-                    // referência: pausa acima à esquerda, ferramentas acima à
-                    // direita, avatar no centro e parar/print na linha inferior.
+                    // Nas laterais e nos cantos: somente quatro botões ao redor
+                    // da bolinha, em três linhas como na primeira referência.
+                    // Linha superior: pausa + ferramentas; centro: avatar;
+                    // linha inferior: encerrar + captura de tela.
                     expandedTopRow.visibility = View.GONE
                     expandedBottomRow.visibility = View.GONE
                     sideMiddleRow.visibility = View.VISIBLE
                     sideCenterRow.visibility = View.VISIBLE
                     sideBottomRow.visibility = View.VISIBLE
-                    sideStopRow.visibility = View.VISIBLE
-                    sidePrintRow.visibility = View.VISIBLE
+                    sideStopRow.visibility = View.GONE
+                    sidePrintRow.visibility = View.GONE
 
-                    // Reproduz a posição escalonada da referência: pausa à esquerda,
-                    // ferramentas à direita, avatar à esquerda, parar à direita e
-                    // captura à esquerda. Mantém os mesmos botões, tamanho e ações.
                     addAction(sideMiddleRow, quickPauseButton)
                     addSpacer(sideMiddleRow)
+                    addAction(sideMiddleRow, quickToolsButton)
 
                     addSpacer(sideCenterRow)
-                    addAction(sideCenterRow, quickToolsButton)
+                    addAction(sideCenterRow, profileBubble)
+                    addSpacer(sideCenterRow)
 
-                    addAction(sideBottomRow, profileBubble)
+                    addAction(sideBottomRow, quickStopButton)
                     addSpacer(sideBottomRow)
-
-                    addSpacer(sideStopRow)
-                    addAction(sideStopRow, quickStopButton)
-
-                    addAction(sidePrintRow, quickPrintButton)
-                    addSpacer(sidePrintRow)
+                    addAction(sideBottomRow, quickPrintButton)
 
                     toolbar.addView(sideMiddleRow)
                     toolbar.addView(sideCenterRow)
                     toolbar.addView(sideBottomRow)
-                    toolbar.addView(sideStopRow)
-                    toolbar.addView(sidePrintRow)
                 } else {
                     // Na borda superior/inferior, mantém a composição horizontal
                     // aprovada: pausa, avatar e ferramentas; parar e print abaixo.
