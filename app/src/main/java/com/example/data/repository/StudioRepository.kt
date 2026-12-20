@@ -12,6 +12,7 @@ import com.example.data.local.StudioDao
 import com.example.data.local.StudioPreferences
 import com.example.data.local.SystemLogEntity
 import com.example.data.local.VideoClipEntity
+import com.example.domain.model.AiAnalysisResult
 import com.example.domain.model.MessageClassification
 import com.example.domain.model.ModerationStatus
 import com.example.domain.model.MomentTriggerReason
@@ -607,22 +608,11 @@ class StudioRepository(
         youtubePublishedAt: String = ""
     ) {
         if (dao.messageExists(messageId)) return
-        val prefs = prefsRepo.preferencesFlow.first()
 
-        val analysis = aiAnalyzer.analyzeMessage(
-            authorName = authorName,
-            text = text,
-            isOwner = isOwner,
-            isModerator = isModerator,
-            isSponsor = isSponsor,
-            youtubeModerationState = youtubeModerationState,
-            sensitivity = prefs.filterSensitivity,
-            preAnalysisEnabled = prefs.filterPreAnalysisEnabled,
-            blockUnverified = prefs.filterBlockUnverified,
-            respectYouTubeHold = prefs.filterRespectYouTubeHold
-        )
-
-        val entity = ChatMessageEntity(
+        // Persist the incoming YouTube message before running moderation/AI analysis.
+        // This makes it visible in the live HUD immediately instead of waiting for
+        // potentially slow analysis of every message in the API batch.
+        val pendingMessage = ChatMessageEntity(
             id = messageId,
             sessionId = sessionId,
             originFormat = originFormat.name,
@@ -632,16 +622,52 @@ class StudioRepository(
             isModerator = isModerator,
             isSponsor = isSponsor,
             text = text,
+            classification = MessageClassification.NORMAL.name,
+            moderationStatus = ModerationStatus.HELD_UNVERIFIED.name,
+            filterReason = "Análise em andamento",
+            relevanceScore = 0.3f,
+            safetyRiskScore = 0.0f,
+            readByTts = false,
+            youtubePublishedAt = youtubePublishedAt
+        )
+        val insertedRow = dao.insertMessageIfAbsent(pendingMessage)
+        if (insertedRow <= 0L) return
+
+        val prefs = prefsRepo.preferencesFlow.first()
+        val analysis = try {
+            aiAnalyzer.analyzeMessage(
+                authorName = authorName,
+                text = text,
+                isOwner = isOwner,
+                isModerator = isModerator,
+                isSponsor = isSponsor,
+                youtubeModerationState = youtubeModerationState,
+                sensitivity = prefs.filterSensitivity,
+                preAnalysisEnabled = prefs.filterPreAnalysisEnabled,
+                blockUnverified = prefs.filterBlockUnverified,
+                respectYouTubeHold = prefs.filterRespectYouTubeHold
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // Keep the message visible even if analysis temporarily fails.
+            AiAnalysisResult(
+                classification = MessageClassification.NORMAL,
+                moderationStatus = ModerationStatus.HELD_UNVERIFIED,
+                relevanceScore = 0.3f,
+                safetyRiskScore = 0.0f,
+                reason = "Análise temporariamente indisponível"
+            )
+        }
+
+        dao.updateMessageAnalysis(
+            id = messageId,
             classification = analysis.classification.name,
             moderationStatus = analysis.moderationStatus.name,
             filterReason = analysis.reason,
             relevanceScore = analysis.relevanceScore,
-            safetyRiskScore = analysis.safetyRiskScore,
-            readByTts = false,
-            youtubePublishedAt = youtubePublishedAt
+            safetyRiskScore = analysis.safetyRiskScore
         )
-        val insertedRow = dao.insertMessageIfAbsent(entity)
-        if (insertedRow <= 0L) return
 
         // Update session counters
         dao.getSessionById(sessionId)?.let { session ->
