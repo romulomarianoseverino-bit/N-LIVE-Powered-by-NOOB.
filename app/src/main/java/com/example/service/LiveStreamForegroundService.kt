@@ -344,7 +344,6 @@ class LiveStreamForegroundService : Service() {
                     else messages.asSequence()
                         .filter { it.sessionId == sessionId }
                         .sortedByDescending { it.receivedAtMs }
-                        .take(3)
                         .toList()
                 Triple(if (liveSession != null) viewers else null, recentMessages, liveSession != null)
             }.collect { (viewers, messages, isLive) ->
