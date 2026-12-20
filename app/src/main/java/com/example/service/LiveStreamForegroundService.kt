@@ -335,7 +335,7 @@ class LiveStreamForegroundService : Service() {
         hudUpdatesJob = serviceScope.launch {
             combine(
                 app.repository.sessionsFlow,
-                app.repository.approvedMessagesFlow,
+                app.repository.allMessagesFlow,
                 app.repository.liveConcurrentViewers
             ) { sessions, messages, viewers ->
                 val liveSession = sessions.firstOrNull { it.lifecycleState == "LIVE" }
