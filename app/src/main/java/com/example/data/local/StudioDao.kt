@@ -42,6 +42,16 @@ interface StudioDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMessageIfAbsent(message: ChatMessageEntity): Long
 
+    @Query("UPDATE chat_messages SET classification = :classification, moderationStatus = :moderationStatus, filterReason = :filterReason, relevanceScore = :relevanceScore, safetyRiskScore = :safetyRiskScore WHERE id = :id")
+    suspend fun updateMessageAnalysis(
+        id: String,
+        classification: String,
+        moderationStatus: String,
+        filterReason: String,
+        relevanceScore: Float,
+        safetyRiskScore: Float
+    )
+
     @Query("UPDATE chat_messages SET moderationStatus = :status, readByTts = :readByTts WHERE id = :id")
     suspend fun updateMessageModeration(id: String, status: String, readByTts: Boolean)
 
