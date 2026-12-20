@@ -98,6 +98,16 @@ class FloatingControlOverlay(
         gravity = Gravity.CENTER
         visibility = View.GONE
     }
+    private val sideStopRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+    }
+    private val sidePrintRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+    }
 
     private val liveDot = TextView(context).apply {
         text = "●"
@@ -597,6 +607,8 @@ class FloatingControlOverlay(
             sideMiddleRow.removeAllViews()
             sideCenterRow.removeAllViews()
             sideBottomRow.removeAllViews()
+            sideStopRow.removeAllViews()
+            sidePrintRow.removeAllViews()
             if (page == Page.CLOSED) {
                 toolbar.orientation = LinearLayout.VERTICAL
                 toolbar.background = null
@@ -605,6 +617,8 @@ class FloatingControlOverlay(
                 sideMiddleRow.visibility = View.GONE
                 sideCenterRow.visibility = View.GONE
                 sideBottomRow.visibility = View.GONE
+                sideStopRow.visibility = View.GONE
+                sidePrintRow.visibility = View.GONE
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             } else if (page == Page.MAIN) {
                 toolbar.background = null
@@ -630,18 +644,32 @@ class FloatingControlOverlay(
                     sideMiddleRow.visibility = View.VISIBLE
                     sideCenterRow.visibility = View.VISIBLE
                     sideBottomRow.visibility = View.VISIBLE
+                    sideStopRow.visibility = View.VISIBLE
+                    sidePrintRow.visibility = View.VISIBLE
+
+                    // Reproduz a posição escalonada da referência: pausa à esquerda,
+                    // ferramentas à direita, avatar à esquerda, parar à direita e
+                    // captura à esquerda. Mantém os mesmos botões, tamanho e ações.
                     addAction(sideMiddleRow, quickPauseButton)
                     addSpacer(sideMiddleRow)
-                    addAction(sideMiddleRow, quickToolsButton)
+
                     addSpacer(sideCenterRow)
-                    addAction(sideCenterRow, profileBubble)
-                    addSpacer(sideCenterRow)
-                    addAction(sideBottomRow, quickStopButton)
+                    addAction(sideCenterRow, quickToolsButton)
+
+                    addAction(sideBottomRow, profileBubble)
                     addSpacer(sideBottomRow)
-                    addAction(sideBottomRow, quickPrintButton)
+
+                    addSpacer(sideStopRow)
+                    addAction(sideStopRow, quickStopButton)
+
+                    addAction(sidePrintRow, quickPrintButton)
+                    addSpacer(sidePrintRow)
+
                     toolbar.addView(sideMiddleRow)
                     toolbar.addView(sideCenterRow)
                     toolbar.addView(sideBottomRow)
+                    toolbar.addView(sideStopRow)
+                    toolbar.addView(sidePrintRow)
                 } else {
                     // Na borda superior/inferior, mantém a composição horizontal
                     // aprovada: pausa, avatar e ferramentas; parar e print abaixo.
@@ -650,6 +678,8 @@ class FloatingControlOverlay(
                     sideMiddleRow.visibility = View.GONE
                     sideCenterRow.visibility = View.GONE
                     sideBottomRow.visibility = View.GONE
+                    sideStopRow.visibility = View.GONE
+                    sidePrintRow.visibility = View.GONE
                     addAction(expandedTopRow, quickPauseButton)
                     addAction(expandedTopRow, profileBubble)
                     addAction(expandedTopRow, quickToolsButton)
@@ -667,6 +697,8 @@ class FloatingControlOverlay(
                 sideMiddleRow.visibility = View.GONE
                 sideCenterRow.visibility = View.GONE
                 sideBottomRow.visibility = View.GONE
+                sideStopRow.visibility = View.GONE
+                sidePrintRow.visibility = View.GONE
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
             }
             if (attached) root.post { keepWindowOnScreen() }
@@ -682,6 +714,8 @@ class FloatingControlOverlay(
                 settingsScroll.visibility = View.GONE
                 panel.visibility = View.GONE
                 toolbar.removeAllViews()
+                sideStopRow.visibility = View.GONE
+                sidePrintRow.visibility = View.GONE
                 toolbar.addView(profileBubble, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
                 if (attached) root.post { keepWindowOnScreen() }
             }.onFailure { recoveryError ->
