@@ -635,21 +635,26 @@ class FloatingControlOverlay(
                     })
                 }
                 toolbar.orientation = LinearLayout.VERTICAL
-                // Em qualquer borda ou canto, manter a composição da referência:
-                // pausa + bolinha + ferramentas na linha superior; encerrar + print abaixo.
+                // Quatro controles ficam ao redor do avatar central em uma cruz:
+                // pausa acima, captura à esquerda, ferramentas à direita e encerrar abaixo.
                 expandedTopRow.visibility = View.VISIBLE
                 expandedBottomRow.visibility = View.VISIBLE
-                sideMiddleRow.visibility = View.GONE
+                sideMiddleRow.visibility = View.VISIBLE
                 sideCenterRow.visibility = View.GONE
                 sideBottomRow.visibility = View.GONE
                 sideStopRow.visibility = View.GONE
                 sidePrintRow.visibility = View.GONE
+                addSpacer(expandedTopRow)
                 addAction(expandedTopRow, quickPauseButton)
-                addAction(expandedTopRow, profileBubble)
-                addAction(expandedTopRow, quickToolsButton)
+                addSpacer(expandedTopRow)
+                addAction(sideMiddleRow, quickPrintButton)
+                addAction(sideMiddleRow, profileBubble)
+                addAction(sideMiddleRow, quickToolsButton)
+                addSpacer(expandedBottomRow)
                 addAction(expandedBottomRow, quickStopButton)
-                addAction(expandedBottomRow, quickPrintButton)
+                addSpacer(expandedBottomRow)
                 toolbar.addView(expandedTopRow)
+                toolbar.addView(sideMiddleRow)
                 toolbar.addView(expandedBottomRow)
             } else {
                 toolbar.orientation = LinearLayout.VERTICAL
