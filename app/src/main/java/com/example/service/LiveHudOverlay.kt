@@ -38,9 +38,13 @@ class LiveHudOverlay(
     }
     private val chatRoot = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, 0, 0, 0)
-        background = null
+        setPadding(dp(10), dp(9), dp(10), dp(9))
+        background = panelBackground(0xE8171B22.toInt(), 0xFF59616D.toInt(), 16)
         isClickable = true
+    }
+    private val chatHeader = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
     }
     private val liveDot = TextView(context).apply {
         text = "●"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
@@ -107,7 +111,7 @@ class LiveHudOverlay(
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
-    private var chatVisible = true
+    private var chatVisible = false
     private val composerRow = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -125,13 +129,16 @@ class LiveHudOverlay(
         hudRoot.addView(liveText)
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
-        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-2, dp(220)))
+        hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, dp(30)).apply { marginStart = dp(10) })
+        chatHeader.addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        chatHeader.addView(closeChat, LinearLayout.LayoutParams(dp(34), dp(30)))
+        chatRoot.addView(chatHeader, LinearLayout.LayoutParams(-1, -2))
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(220)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
         composerRow.addView(sendButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
         chatRoot.addView(composerRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         chatToggle.setOnClickListener {
             setChatVisible(!chatVisible)
-            if (chatVisible) openComposer()
         }
         // A lista agora rola livremente; o cabeçalho CHAT AO VIVO continua sendo
         // a alça para mover a janela, sem bloquear a rolagem das mensagens.
@@ -215,6 +222,8 @@ class LiveHudOverlay(
 
     private fun setChatVisible(visible: Boolean) {
         chatVisible = visible
+        composerRow.visibility = if (visible) View.VISIBLE else View.GONE
+        chatToggle.text = if (visible) "FECHAR CHAT" else "CHAT"
         if (!visible) {
             composerRow.visibility = View.GONE
             composer.clearFocus()
