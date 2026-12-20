@@ -82,7 +82,7 @@ class LiveHudOverlay(
         overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         isVerticalScrollBarEnabled = true
         layoutParams = LinearLayout.LayoutParams(-2, dp(220))
-        addView(messagesBox, android.widget.ScrollView.LayoutParams(-1, -2))
+        addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
     }
     private val emptyChatText = TextView(context).apply {
         text = "Aguardando mensagens do chat..."; textSize = 13f
