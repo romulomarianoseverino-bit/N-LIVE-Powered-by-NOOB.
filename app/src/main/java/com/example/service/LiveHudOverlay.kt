@@ -73,7 +73,17 @@ class LiveHudOverlay(
         text = "⌄"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
         contentDescription = "Recolher chat"
     }
-    private val messagesBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val messagesBox = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        isFocusable = false
+    }
+    private val messagesScroll = android.widget.ScrollView(context).apply {
+        isFillViewport = false
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        isVerticalScrollBarEnabled = true
+        layoutParams = LinearLayout.LayoutParams(-2, dp(220))
+        addView(messagesBox, android.widget.ScrollView.LayoutParams(-1, -2))
+    }
     private val emptyChatText = TextView(context).apply {
         text = "Aguardando mensagens do chat..."; textSize = 13f
         setTextColor(0xFFD9DEE7.toInt()); setPadding(0, dp(3), 0, dp(3))
@@ -115,7 +125,7 @@ class LiveHudOverlay(
         hudRoot.addView(liveText)
         hudRoot.addView(viewerIcon)
         hudRoot.addView(viewerText)
-        chatRoot.addView(messagesBox, LinearLayout.LayoutParams(-2, -2))
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-2, dp(220)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
         composerRow.addView(sendButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
         chatRoot.addView(composerRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
@@ -123,19 +133,8 @@ class LiveHudOverlay(
             setChatVisible(!chatVisible)
             if (chatVisible) openComposer()
         }
-        messagesBox.setOnTouchListener { _, event ->
-            val handled = handleDrag(event, chatParams, chatRoot)
-            if (event.actionMasked == MotionEvent.ACTION_UP && !dragging && chatVisible) {
-                if (composerRow.visibility == View.VISIBLE) {
-                    composerRow.visibility = View.GONE
-                    setComposerFocus(false)
-                } else openComposer()
-            }
-            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-                dragging = false
-            }
-            handled
-        }
+        // A lista agora rola livremente; o cabeçalho CHAT AO VIVO continua sendo
+        // a alça para mover a janela, sem bloquear a rolagem das mensagens.
         closeChat.setOnClickListener { setChatVisible(false) }
         sendButton.setOnClickListener { sendCurrentMessage() }
         composer.setOnClickListener { setComposerFocus(true) }
@@ -184,7 +183,9 @@ class LiveHudOverlay(
         viewerText.text = viewers?.toString() ?: "—"
         chatRoot.visibility = if (isLive && chatVisible) View.VISIBLE else View.GONE
         messagesBox.removeAllViews()
-        val recent = messages.take(1).asReversed()
+        // A consulta local já fornece até 300 mensagens; exibe a lista completa
+        // em ordem cronológica dentro da área rolável do HUD.
+        val recent = messages.asReversed()
         if (recent.isEmpty()) messagesBox.addView(emptyChatText)
         recent.forEach { message ->
             val line = TextView(appContext).apply {
@@ -202,6 +203,7 @@ class LiveHudOverlay(
             }
             messagesBox.addView(line, LinearLayout.LayoutParams(-2, -2))
         }
+        messagesScroll.post { messagesScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     fun hide() {
