@@ -514,6 +514,7 @@ class StudioRepository(
                 }
             }
         }.awaitAll()
+        }
 
         val nextDelay = (body.pollingIntervalMillis ?: 5000L).coerceAtLeast(3000L)
         return body.nextPageToken to nextDelay
