@@ -293,7 +293,7 @@ class FloatingControlOverlay(
     private val quickStopButton = quickCircleButton("■", "Encerrar transmissão").apply {
         setTextColor(0xFFFF4351.toInt())
     }
-    private val quickPrintButton = quickCircleButton("▣", "Captura de tela")
+    private val quickPrintButton = quickCircleButton("▧", "Captura de tela")
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -635,26 +635,23 @@ class FloatingControlOverlay(
                     })
                 }
                 toolbar.orientation = LinearLayout.VERTICAL
-                // Quatro controles ficam ao redor do avatar central em uma cruz:
-                // pausa acima, captura à esquerda, ferramentas à direita e encerrar abaixo.
+                // Layout igual à referência enviada: três círculos na linha superior
+                // (pausa, avatar com timer, ferramentas) e dois na inferior
+                // (encerrar à esquerda e captura de tela à direita).
                 expandedTopRow.visibility = View.VISIBLE
                 expandedBottomRow.visibility = View.VISIBLE
-                sideMiddleRow.visibility = View.VISIBLE
+                sideMiddleRow.visibility = View.GONE
                 sideCenterRow.visibility = View.GONE
                 sideBottomRow.visibility = View.GONE
                 sideStopRow.visibility = View.GONE
                 sidePrintRow.visibility = View.GONE
-                addSpacer(expandedTopRow)
                 addAction(expandedTopRow, quickPauseButton)
-                addSpacer(expandedTopRow)
-                addAction(sideMiddleRow, quickPrintButton)
-                addAction(sideMiddleRow, profileBubble)
-                addAction(sideMiddleRow, quickToolsButton)
-                addSpacer(expandedBottomRow)
+                addAction(expandedTopRow, profileBubble)
+                addAction(expandedTopRow, quickToolsButton)
                 addAction(expandedBottomRow, quickStopButton)
                 addSpacer(expandedBottomRow)
+                addAction(expandedBottomRow, quickPrintButton)
                 toolbar.addView(expandedTopRow)
-                toolbar.addView(sideMiddleRow)
                 toolbar.addView(expandedBottomRow)
             } else {
                 toolbar.orientation = LinearLayout.VERTICAL
