@@ -109,7 +109,9 @@ class LiveHudOverlay(
         gravity = Gravity.TOP or Gravity.START; x = dp(40); y = dp(12); title = "N LIVE status HUD"
     }
     private val chatParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.TOP or Gravity.START; x = dp(40); y = dp(58); title = "N LIVE live chat"
+        // Mensagens aparecem na parte inferior da tela, separadas da faixa AO VIVO.
+        // A margem inferior mantém o chat acima da área dos ícones do launcher.
+        gravity = Gravity.BOTTOM or Gravity.START; x = dp(8); y = dp(150); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
