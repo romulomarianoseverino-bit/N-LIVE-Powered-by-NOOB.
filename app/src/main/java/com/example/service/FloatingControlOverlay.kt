@@ -288,12 +288,12 @@ class FloatingControlOverlay(
     private val diagnosticsButton = panelActionButton()
     private val diagnosticsShareButton = panelActionButton()
     private val autoRepairButton = panelActionButton()
-    private val quickPauseButton = quickCircleButton("●", "Iniciar ou pausar gravação")
+    private val quickPauseButton = quickCircleButton("Ⅱ", "Iniciar ou pausar gravação").apply { setTextColor(0xFFFF4351.toInt()) }
     private val quickToolsButton = quickCircleButton("⚒", "Abrir ferramentas")
     private val quickStopButton = quickCircleButton("■", "Encerrar transmissão").apply {
         setTextColor(0xFFFF4351.toInt())
     }
-    private val quickPrintButton = quickCircleButton("▧", "Captura de tela")
+    private val quickPrintButton = quickCircleButton("▣", "Captura de tela")
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -635,23 +635,32 @@ class FloatingControlOverlay(
                     })
                 }
                 toolbar.orientation = LinearLayout.VERTICAL
-                // Layout igual à referência enviada: três círculos na linha superior
-                // (pausa, avatar com timer, ferramentas) e dois na inferior
-                // (encerrar à esquerda e captura de tela à direita).
+                // Posicoes da primeira referencia, com estilo da segunda:
+                // pausa no alto/esquerda; ferramentas abaixo/direita;
+                // avatar no meio/esquerda; encerrar abaixo/direita; print no fim/esquerda.
                 expandedTopRow.visibility = View.VISIBLE
                 expandedBottomRow.visibility = View.VISIBLE
-                sideMiddleRow.visibility = View.GONE
-                sideCenterRow.visibility = View.GONE
-                sideBottomRow.visibility = View.GONE
+                sideMiddleRow.visibility = View.VISIBLE
+                sideCenterRow.visibility = View.VISIBLE
+                sideBottomRow.visibility = View.VISIBLE
                 sideStopRow.visibility = View.GONE
                 sidePrintRow.visibility = View.GONE
                 addAction(expandedTopRow, quickPauseButton)
-                addAction(expandedTopRow, profileBubble)
-                addAction(expandedTopRow, quickToolsButton)
-                addAction(expandedBottomRow, quickStopButton)
-                addSpacer(expandedBottomRow)
+                addSpacer(expandedTopRow)
+                addSpacer(sideMiddleRow)
+                addAction(sideMiddleRow, quickToolsButton)
+                sideCenterRow.addView(profileBubble, LinearLayout.LayoutParams(dp(52), dp(52)).apply {
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                })
+                addSpacer(sideCenterRow)
+                addSpacer(sideBottomRow)
+                addAction(sideBottomRow, quickStopButton)
                 addAction(expandedBottomRow, quickPrintButton)
+                addSpacer(expandedBottomRow)
                 toolbar.addView(expandedTopRow)
+                toolbar.addView(sideMiddleRow)
+                toolbar.addView(sideCenterRow)
+                toolbar.addView(sideBottomRow)
                 toolbar.addView(expandedBottomRow)
             } else {
                 toolbar.orientation = LinearLayout.VERTICAL
