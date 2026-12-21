@@ -111,7 +111,7 @@ class LiveHudOverlay(
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
-    private var chatVisible = false
+    private var chatVisible = true
     private val composerRow = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
