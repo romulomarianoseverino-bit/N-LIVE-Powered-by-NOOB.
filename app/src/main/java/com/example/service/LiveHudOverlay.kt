@@ -36,11 +36,13 @@ class LiveHudOverlay(
         setPadding(dp(12), dp(7), dp(12), dp(7))
         background = panelBackground(0xE8171B22.toInt(), 0xFF59616D.toInt(), 22)
     }
+    // Chat compacto: mantém o padrão antigo, sem cartão grande nem cabeçalho.
+    // A lista continua rolável para permitir consultar todo o histórico recebido.
     private val chatRoot = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(10), dp(9), dp(10), dp(9))
-        background = panelBackground(0xE8171B22.toInt(), 0xFF59616D.toInt(), 16)
-        isClickable = true
+        setPadding(0, 0, 0, 0)
+        background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        isClickable = false
     }
     private val chatHeader = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -85,7 +87,7 @@ class LiveHudOverlay(
         isFillViewport = false
         overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         isVerticalScrollBarEnabled = true
-        layoutParams = LinearLayout.LayoutParams(-2, dp(220))
+        layoutParams = LinearLayout.LayoutParams(-2, dp(108))
         addView(messagesBox, FrameLayout.LayoutParams(-1, -2))
     }
     private val emptyChatText = TextView(context).apply {
@@ -107,7 +109,7 @@ class LiveHudOverlay(
         gravity = Gravity.TOP or Gravity.START; x = dp(40); y = dp(12); title = "N LIVE status HUD"
     }
     private val chatParams = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.TOP or Gravity.START; x = dp(12); y = (context.resources.displayMetrics.heightPixels - dp(220)).coerceAtLeast(dp(100)); title = "N LIVE live chat"
+        gravity = Gravity.TOP or Gravity.START; x = dp(40); y = dp(58); title = "N LIVE live chat"
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     }
     private var attached = false
@@ -132,8 +134,8 @@ class LiveHudOverlay(
         hudRoot.addView(chatToggle, LinearLayout.LayoutParams(-2, dp(30)).apply { marginStart = dp(10) })
         chatHeader.addView(chatTitle, LinearLayout.LayoutParams(0, -2, 1f))
         chatHeader.addView(closeChat, LinearLayout.LayoutParams(dp(34), dp(30)))
-        chatRoot.addView(chatHeader, LinearLayout.LayoutParams(-1, -2))
-        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-1, dp(220)))
+        // Apenas as mensagens ficam visíveis; sem título/cartão que aumente o HUD.
+        chatRoot.addView(messagesScroll, LinearLayout.LayoutParams(-2, dp(108)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
         composerRow.addView(sendButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
         chatRoot.addView(composerRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
@@ -148,7 +150,7 @@ class LiveHudOverlay(
         composer.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendCurrentMessage(); true } else false
         }
-        chatTitle.setOnTouchListener { _, event -> handleDrag(event, chatParams, chatRoot) }
+        messagesBox.setOnTouchListener { _, event -> handleDrag(event, chatParams, chatRoot) }
         listOf(liveDot, liveText, viewerIcon, viewerText).forEach { dragHandle ->
             dragHandle.setOnTouchListener { _, event -> handleDrag(event, hudParams, hudRoot) }
         }
