@@ -150,7 +150,6 @@ class LiveHudOverlay(
         composer.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendCurrentMessage(); true } else false
         }
-        messagesBox.setOnTouchListener { _, event -> handleDrag(event, chatParams, chatRoot) }
         listOf(liveDot, liveText, viewerIcon, viewerText).forEach { dragHandle ->
             dragHandle.setOnTouchListener { _, event -> handleDrag(event, hudParams, hudRoot) }
         }
